@@ -30,6 +30,18 @@ _log_startup(f"Python: {sys.executable}")
 _log_startup(f"Version: {sys.version}")
 _log_startup(f"CWD: {Path.cwd()}")
 
+# On Windows, inject the system certificate store so that SSL connections
+# to HuggingFace Hub (Whisper model downloads) work without manual cert setup.
+try:
+    import truststore
+
+    truststore.inject_into_ssl()
+    _log_startup("truststore: injected Windows certificate store into SSL")
+except ImportError:
+    pass  # truststore is optional; non-Windows installs don't need it
+except Exception as _ts_err:
+    _log_startup(f"truststore: injection failed ({_ts_err}), continuing anyway")
+
 try:
     from mcp.server.fastmcp import FastMCP
 
