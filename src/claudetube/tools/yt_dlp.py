@@ -645,6 +645,7 @@ class YtDlpTool(VideoTool):
             result = subprocess.run(
                 cmd,
                 capture_output=True,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 timeout=timeout,
                 env=env,
@@ -675,6 +676,7 @@ class YtDlpTool(VideoTool):
                     result = subprocess.run(
                         cmd_retry,
                         capture_output=True,
+                        stdin=subprocess.DEVNULL,
                         text=True,
                         timeout=timeout,
                         env=env,
@@ -812,6 +814,7 @@ class YtDlpTool(VideoTool):
                 cmd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 env=env,
             )
