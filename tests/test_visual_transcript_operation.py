@@ -634,6 +634,38 @@ class TestGenerateVisualTranscriptIntegration:
         )
         assert "error" in result
 
+    def test_missing_provider_skips_frame_extraction_for_all_scenes(self, tmp_path):
+        scenes = tmp_path / "sample" / "scenes"
+        scenes.mkdir(parents=True)
+        (scenes / "scenes.json").write_text(
+            json.dumps(
+                {
+                    "video_id": "sample",
+                    "method": "transcript",
+                    "scene_count": 2,
+                    "scenes": [
+                        {"scene_id": i, "start_time": 10 * i, "end_time": 10 * i + 10}
+                        for i in range(2)
+                    ],
+                }
+            )
+        )
+        with (
+            patch(
+                "claudetube.operations.visual_transcript._get_default_vision_analyzer",
+                side_effect=RuntimeError("No vision provider"),
+            ) as resolve,
+            patch(
+                "claudetube.operations.visual_transcript._select_keyframes_for_scene"
+            ) as frames,
+        ):
+            result = generate_visual_transcript("sample", output_base=tmp_path)
+        resolve.assert_called_once_with()
+        frames.assert_not_called()
+        assert result["errors"] == [
+            {"scene_id": i, "error": "No vision provider"} for i in range(2)
+        ]
+
     def test_accepts_vision_analyzer_parameter(self, tmp_path):
         """generate_visual_transcript accepts vision_analyzer kwarg."""
         video_id = "test789"

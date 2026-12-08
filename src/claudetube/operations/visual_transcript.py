@@ -10,7 +10,6 @@ Follows the "Cheap First, Expensive Last" principle:
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import time
@@ -33,6 +32,7 @@ from claudetube.cache.scenes import (
 )
 from claudetube.config.loader import get_cache_dir
 from claudetube.tools.ffmpeg import FFmpegTool
+from claudetube.utils.asyncio import run_sync
 from claudetube.utils.logging import log_timed
 
 logger = logging.getLogger(__name__)
@@ -391,7 +391,7 @@ def _get_default_vision_analyzer() -> VisionAnalyzer:
         raise RuntimeError(
             "No vision provider with structured output available. "
             "Visual transcript generation requires a provider that can return JSON "
-            "(anthropic, openai, or google). Configure one in .claudetube/config.yaml."
+            "schemas. Configure one in .claudetube/config.yaml."
         ) from e
 
 
@@ -415,7 +415,7 @@ def generate_visual_transcript(
         force: Re-generate even if cached
         output_base: Cache directory
         vision_analyzer: Optional VisionAnalyzer provider. If None, auto-selects
-            from available providers (anthropic -> claude-code).
+            from the configured structured-output vision providers.
 
     Returns:
         Dict with results and any errors
@@ -449,6 +449,7 @@ def generate_visual_transcript(
 
     # Lazily resolve vision analyzer only when we actually need it
     operation = None
+    provider_error = None
 
     for scene in scenes:
         # 1. CACHE - Return instantly if already exists
@@ -470,6 +471,17 @@ def generate_visual_transcript(
             log_timed(f"Scene {scene.scene_id}: skipped (good transcript coverage)", t0)
             continue
 
+        # Lazily create operation on first actual use
+        if operation is None and provider_error is None:
+            try:
+                analyzer = vision_analyzer or _get_default_vision_analyzer()
+                operation = VisualTranscriptOperation(analyzer)
+            except RuntimeError as e:
+                provider_error = str(e)
+        if operation is None:
+            errors.append({"scene_id": scene.scene_id, "error": provider_error})
+            continue
+
         # 3. COMPUTE - Generate visual description
         log_timed(f"Scene {scene.scene_id}: extracting keyframes...", t0)
         keyframes = _select_keyframes_for_scene(scene, video_id, cache_dir)
@@ -480,21 +492,10 @@ def generate_visual_transcript(
             )
             continue
 
-        # Lazily create operation on first actual use
-        if operation is None:
-            try:
-                analyzer = vision_analyzer or _get_default_vision_analyzer()
-                operation = VisualTranscriptOperation(analyzer)
-            except RuntimeError as e:
-                errors.append({"scene_id": scene.scene_id, "error": str(e)})
-                continue
-
         log_timed(f"Scene {scene.scene_id}: generating visual description...", t0)
 
         try:
-            visual_desc = asyncio.run(
-                operation.execute(scene.scene_id, keyframes, scene)
-            )
+            visual_desc = run_sync(operation.execute(scene.scene_id, keyframes, scene))
         except Exception as e:
             logger.error(f"Scene {scene.scene_id}: vision analysis failed: {e}")
             errors.append({"scene_id": scene.scene_id, "error": str(e)})

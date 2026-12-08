@@ -12,7 +12,6 @@ Follows the "Cheap First, Expensive Last" principle:
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import time
@@ -35,6 +34,7 @@ from claudetube.cache.scenes import (
     load_scenes_data,
 )
 from claudetube.config.loader import get_cache_dir
+from claudetube.utils.asyncio import run_sync
 from claudetube.utils.logging import log_timed
 
 logger = logging.getLogger(__name__)
@@ -787,7 +787,7 @@ def track_people(
             log_timed("People tracking: using AI provider...", t0)
 
             try:
-                tracking_data = asyncio.run(
+                tracking_data = run_sync(
                     operation.execute(
                         scenes=scenes_data.scenes,
                         cache_dir=cache_dir,

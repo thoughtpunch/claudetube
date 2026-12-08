@@ -36,6 +36,7 @@ from claudetube.cache.scenes import (
     load_scenes_data,
 )
 from claudetube.config.loader import get_cache_dir
+from claudetube.utils.asyncio import run_sync
 from claudetube.utils.logging import log_timed
 
 logger = logging.getLogger(__name__)
@@ -703,7 +704,7 @@ def extract_entities_for_video(
         log_timed(f"Scene {scene.scene_id}: extracting entities...", t0)
 
         try:
-            entity_result = asyncio.run(
+            entity_result = run_sync(
                 operation.execute(
                     scene.scene_id, keyframes, scene, video_path=video_path
                 )
