@@ -93,10 +93,12 @@ class EntityExtractionSceneResult:
     concepts: list[dict] = field(default_factory=list)
     code_snippets: list[dict] = field(default_factory=list)
     model_used: str | None = None
+    analysis_complete: bool = True
 
     def to_dict(self) -> dict:
         """Convert to dictionary for JSON serialization."""
         return {
+            "analysis_complete": self.analysis_complete,
             "scene_id": self.scene_id,
             "objects": self.objects,
             "people": self.people,
@@ -117,6 +119,19 @@ class EntityExtractionSceneResult:
             concepts=data.get("concepts", []),
             code_snippets=data.get("code_snippets", []),
             model_used=data.get("model_used"),
+            analysis_complete=data.get(
+                "analysis_complete",
+                any(
+                    data.get(key)
+                    for key in (
+                        "objects",
+                        "people",
+                        "text_on_screen",
+                        "concepts",
+                        "code_snippets",
+                    )
+                ),
+            ),
         )
 
     def to_visual_json(self) -> dict:
@@ -317,7 +332,7 @@ class EntityExtractionOperation:
     async def _extract_semantic_concepts(
         self,
         scene: SceneBoundary,
-    ) -> list[dict]:
+    ) -> list[dict] | dict:
         """Extract semantic concepts from transcript using Reasoner.
 
         Args:
@@ -352,7 +367,11 @@ class EntityExtractionOperation:
         )
 
         data = result if isinstance(result, dict) else json.loads(result)
-        return data.get("concepts", [])
+        if data.get("_delegate_to_host"):
+            return data
+        if not isinstance(data.get("concepts"), list):
+            raise ValueError("Reasoning provider returned no structured concepts")
+        return data["concepts"]
 
     async def execute(
         self,
@@ -488,6 +507,8 @@ class EntityExtractionOperation:
             concepts=_normalize_entities(concepts),
             code_snippets=_normalize_entities(visual_data.get("code_snippets", [])),
             model_used=model_name,
+            analysis_complete=bool(visual_data)
+            or bool(has_reasoner and isinstance(results[-1], list)),
         )
 
 
@@ -649,13 +670,41 @@ def extract_entities_for_video(
     for scene in scenes:
         # 1. CACHE - Return instantly if already exists
         entities_path = get_entities_json_path(cache_dir, scene.scene_id)
-        if not force and entities_path.exists():
+        if entities_path.exists():
             try:
                 data = json.loads(entities_path.read_text())
                 result = EntityExtractionSceneResult.from_dict(data)
-                results.append(result)
-                log_timed(f"Scene {scene.scene_id}: entities loaded from cache", t0)
-                continue
+                if not result.analysis_complete and result.model_used in {
+                    "host",
+                    "claude-code",
+                }:
+                    # Older hosts saved pending delegated work as empty results.
+                    entities_path.unlink(missing_ok=True)
+                    visual_path = get_visual_json_path(cache_dir, scene.scene_id)
+                    if visual_path.exists():
+                        derived = json.loads(visual_path.read_text())
+                        if derived.get("model_used") == result.model_used and not any(
+                            derived.get(key)
+                            for key in (
+                                "description",
+                                "people",
+                                "objects",
+                                "actions",
+                                "text_on_screen",
+                                "setting",
+                            )
+                        ):
+                            visual_path.unlink(missing_ok=True)
+                    state_path = cache_dir / "state.json"
+                    if state_path.exists():
+                        state = json.loads(state_path.read_text())
+                        if state.get("entity_extraction_complete"):
+                            state["entity_extraction_complete"] = False
+                            state_path.write_text(json.dumps(state, indent=2))
+                if result.analysis_complete and not force:
+                    results.append(result)
+                    log_timed(f"Scene {scene.scene_id}: entities loaded from cache", t0)
+                    continue
             except (json.JSONDecodeError, KeyError):
                 pass  # Re-extract if cached data is invalid
 
@@ -722,10 +771,18 @@ def extract_entities_for_video(
                 "_delegate_to_host": True,
                 "delegation": entity_result,
                 "message": (
-                    "Entity extraction requires analyzing images. "
-                    "The images and prompt are provided for analysis."
+                    "The host can complete this scene analysis using the supplied evidence and schema."
                 ),
             }
+
+        if not entity_result.analysis_complete:
+            errors.append(
+                {
+                    "scene_id": scene.scene_id,
+                    "error": "No usable provider result. Supply scene frames, a transcript, or a provider that can analyze the video.",
+                }
+            )
+            continue
 
         # Save entities.json to cache
         entities_path.parent.mkdir(parents=True, exist_ok=True)
@@ -808,7 +865,10 @@ def get_extracted_entities(
         if entities_path.exists():
             try:
                 data = json.loads(entities_path.read_text())
-                results.append(data)
+                if EntityExtractionSceneResult.from_dict(data).analysis_complete:
+                    results.append(data)
+                else:
+                    missing.append(scene.scene_id)
             except json.JSONDecodeError:
                 missing.append(scene.scene_id)
         else:

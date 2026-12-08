@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import logging.handlers
+import os
 import sys
 from pathlib import Path
 
@@ -1020,17 +1021,15 @@ async def extract_entities_tool(
             {
                 "video_id": video_id,
                 "scene_id": scene_id_extracted,
-                "requires_vision_analysis": True,
+                "requires_host_analysis": True,
+                "requires_vision_analysis": bool(images),
                 "images": images,
                 "messages": delegation.get("messages", []),
                 "prompt": prompt,
                 "expected_schema": schema_name,
                 "schema": schema,
                 "instructions": (
-                    "No external vision provider is configured. "
-                    "Please analyze the images listed above and return the extracted entities "
-                    f"as JSON matching the {schema_name} schema. "
-                    "The images are frame captures from the video scene."
+                    f"Analyze the supplied scene evidence and return JSON matching the {schema_name} schema."
                 ),
             },
             indent=2,
@@ -3722,6 +3721,7 @@ def main():
     finally:
         # The SDK restores stdout when stdio closes. SDK shutdown handlers may
         # still log after that point, when the client is draining its pipe.
+        os.dup2(sys.stderr.fileno(), 1)
         sys.stdout = sys.stderr
 
 

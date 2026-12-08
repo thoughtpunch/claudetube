@@ -746,6 +746,47 @@ class TestBuildVideoPrompt:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asyncio
+async def test_reason_only_host_delegates_transcript_without_caching(
+    sample_scene, tmp_path
+):
+    from claudetube.providers.host import HostProvider
+
+    scenes = tmp_path / "clip" / "scenes"
+    scenes.mkdir(parents=True)
+    (scenes / "scenes.json").write_text(
+        json.dumps(
+            {
+                "video_id": "clip",
+                "method": "transcript",
+                "scene_count": 1,
+                "scenes": [sample_scene.to_dict()],
+            }
+        )
+    )
+    legacy_scene = scenes / "scene_000"
+    legacy_scene.mkdir()
+    (legacy_scene / "entities.json").write_text(
+        json.dumps({"model_used": "host", "concepts": []})
+    )
+    (legacy_scene / "visual.json").write_text(
+        json.dumps({"model_used": "host", "description": ""})
+    )
+    state = scenes.parent / "state.json"
+    state.write_text(json.dumps({"entity_extraction_complete": True}))
+    result = extract_entities_for_video(
+        "clip", output_base=tmp_path, reasoner=HostProvider()
+    )
+    assert result.get("_delegate_to_host"), result
+    assert (
+        sample_scene.transcript_text in result["delegation"]["messages"][0]["content"]
+    )
+    assert "concepts" in result["delegation"]["schema"]
+    assert not list(scenes.rglob("entities.json"))
+    assert not list(scenes.rglob("visual.json"))
+    assert not json.loads(state.read_text())["entity_extraction_complete"]
+
+
 class TestEntityExtractionSceneResult:
     """Tests for the EntityExtractionSceneResult dataclass."""
 
@@ -1249,6 +1290,7 @@ class TestGetExtractedEntities:
             json.dumps(
                 {
                     "scene_id": 0,
+                    "analysis_complete": True,
                     "objects": [],
                     "people": [],
                     "text_on_screen": [],

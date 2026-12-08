@@ -65,6 +65,7 @@ class SceneBoundary:
         # Include transcript data if present
         if self.transcript:
             result["transcript"] = self.transcript
+        if self.transcript_text or self.transcript:
             result["transcript_text"] = self.transcript_text
         # Backwards compat: also include transcript_segment if set
         if self.transcript_segment:
