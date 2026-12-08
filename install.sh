@@ -2,7 +2,7 @@
 set -e
 
 # claudetube installer (macOS / Linux)
-# Installs Python package into a stable venv + registers MCP server
+# Installs Python package into a stable venv with MCP support
 
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 INSTALL_DIR="$HOME/.claudetube"
@@ -92,13 +92,7 @@ echo "Python venv:  $VENV_DIR"
 echo ""
 echo "=== Register MCP Server ==="
 echo ""
-echo "Add claudetube to Claude Code:"
-echo ""
-echo "  claude mcp add claudetube $VENV_DIR/bin/claudetube-mcp"
-echo ""
-echo "Then restart Claude Code. All 40+ tools will be available."
-echo ""
-echo "Example usage (just talk to Claude):"
-echo "  'Summarize this video: https://youtube.com/watch?v=...'"
-echo "  'What happens at minute 5 in video abc123?'"
-echo ""
+echo "Register a stdio server named claudetube in your MCP client."
+echo "Command: $VENV_DIR/bin/claudetube-mcp"
+echo "Arguments: none"
+echo "Reconnect the client, then call list_cached_videos to verify."

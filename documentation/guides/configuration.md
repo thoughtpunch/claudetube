@@ -126,8 +126,8 @@ claudetube supports configurable AI providers for transcription, vision, reasoni
 | Capability     | Default Provider | Cost |
 |---------------|-----------------|------|
 | Transcription | whisper-local   | Free |
-| Vision        | claude-code     | Free |
-| Reasoning     | claude-code     | Free |
+| Vision        | host     | Free |
+| Reasoning     | host     | Free |
 | Embedding     | voyage          | $    |
 
 ### API Provider Credentials
@@ -169,9 +169,9 @@ Set which provider to use for each capability:
 providers:
   preferences:
     transcription: whisper-local  # whisper-local, openai, deepgram, assemblyai
-    vision: claude-code           # claude-code, anthropic, openai, google, ollama
+    vision: host           # host, anthropic, openai, google, ollama
     video: google                 # google (only Gemini supports native video)
-    reasoning: claude-code        # claude-code, anthropic, openai, google, ollama
+    reasoning: host        # host, anthropic, openai, google, ollama
     embedding: voyage             # voyage, local-embedder
 ```
 
@@ -183,8 +183,8 @@ If the preferred provider fails, try these in order:
 providers:
   fallbacks:
     transcription: [openai, whisper-local]
-    vision: [anthropic, openai, claude-code]
-    reasoning: [anthropic, openai, claude-code]
+    vision: [anthropic, openai, host]
+    reasoning: [anthropic, openai, host]
 ```
 
 ### Migrating from Environment Variables
@@ -213,13 +213,13 @@ If you previously used bare env vars, they still work as fallbacks:
 | google         |            |   ✓    |   ✓   |   ✓    |       | $     |
 | deepgram       |     ✓      |        |       |        |       | $     |
 | assemblyai     |     ✓      |        |       |        |       | $     |
-| claude-code    |            |   ✓    |       |   ✓    |       | Free* |
+| host           |            |   ✓    |       |   ✓    |       | Free* |
 | ollama         |            |   ✓    |       |   ✓    |       | Free  |
 | litellm        |     ✓      |   ✓    |       |   ✓    |   ✓   | Varies|
 | voyage         |            |        |       |        |   ✓   | $     |
 | local-embedder |            |        |       |        |   ✓   | Free  |
 
-\* Included with Claude Code subscription.
+\* Uses the model and billing arrangement of the connected MCP client.
 
 **litellm** is a unified interface that routes to 100+ LLM providers (Azure, Bedrock, Vertex, etc.) using a single API. Capabilities depend on the underlying model.
 
@@ -277,7 +277,7 @@ cache_dir: ./.claudetube/cache
 For large video collections:
 
 ```yaml
-# ~/.config/claudetube/config.yaml
+# ~/.claudetube/config.yaml
 cache_dir: /Volumes/ExternalDrive/claudetube-cache
 ```
 

@@ -187,8 +187,6 @@ class FFmpegTool(VideoTool):
             f"fps=1/{interval},scale={width}:-1",
             "-q:v",
             str(jpeg_quality),
-            "-vsync",
-            "vfr",
             str(output_dir / "frame_%03d.jpg"),
         ]
 

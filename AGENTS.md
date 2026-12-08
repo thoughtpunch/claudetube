@@ -1,5 +1,13 @@
 # Agent Instructions
 
+ClaudeTube is a stdio MCP server and Python CLI. Clients choose their own model. Use the [portable video analysis skill](.agents/skills/claudetube/SKILL.md) to answer video questions and the [agent reference](documentation/guides/agent-reference.md) for tool and cache details.
+
+## Development
+
+Use Python 3.12–3.14 and FFmpeg. Install with `uv sync --locked --extra dev --extra mcp`. Run `uv run pytest`, `uv run ruff check src tests`, `uv run ruff format --check src tests`, and `uv run mypy`. For networked integration coverage, run `uv run pytest --run-integration --run-deep-integration`.
+
+Use the standard MCP transport and content types for host-facing features. Keep provider-specific APIs in their adapters, and preserve model identifiers and endpoint settings chosen by the user.
+
 This project uses **bd** (beads) for issue tracking. Run `bd onboard` to get started.
 
 ## Quick Reference

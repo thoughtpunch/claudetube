@@ -1,5 +1,5 @@
 # claudetube installer (Windows)
-# Installs Python package into a stable venv + registers MCP server
+# Installs Python package into a stable venv with MCP support
 
 $ErrorActionPreference = "Stop"
 
@@ -80,13 +80,7 @@ Write-Host "Python venv:  $VenvDir"
 Write-Host ""
 Write-Host "=== Register MCP Server ===" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "Add claudetube to Claude Code:"
-Write-Host ""
-Write-Host "  claude mcp add claudetube $McpExe"
-Write-Host ""
-Write-Host "Then restart Claude Code. All 40+ tools will be available."
-Write-Host ""
-Write-Host "Example usage (just talk to Claude):"
-Write-Host "  'Summarize this video: https://youtube.com/watch?v=...'"
-Write-Host "  'What happens at minute 5 in video abc123?'"
-Write-Host ""
+Write-Host "Register a stdio server named claudetube in your MCP client."
+Write-Host "Command: $McpExe"
+Write-Host "Arguments: none"
+Write-Host "Reconnect the client, then call list_cached_videos to verify."

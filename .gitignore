@@ -60,6 +60,7 @@ Thumbs.db
 .bv/
 ralph.log
 .beads/.bv.lock
+/.beads.gate.lock
 
 # Local claudetube config (contains API keys, cookies settings)
 .claudetube/config.yaml

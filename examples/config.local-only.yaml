@@ -5,7 +5,7 @@
 #
 # Place this file at:
 #   Project: .claudetube/config.yaml
-#   User:    ~/.config/claudetube/config.yaml
+#   User:    ~/.claudetube/config.yaml
 
 # Store cache wherever you like (optional, defaults to ~/.claudetube/cache)
 # cache_dir: ~/video-cache

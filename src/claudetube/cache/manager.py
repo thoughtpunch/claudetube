@@ -4,6 +4,7 @@ Cache manager for video processing.
 
 from __future__ import annotations
 
+import glob
 import json
 import logging
 from typing import TYPE_CHECKING
@@ -83,6 +84,9 @@ class CacheManager:
             Path to the video's cache directory.
         """
 
+        if not video_id or video_id in {".", ".."} or any(c in video_id for c in "/\\"):
+            raise ValueError("Expected a video ID")
+
         # 1. Check session cache
         key = (self.cache_base.resolve(), video_id)
         if cached := _resolution_cache.get(key):
@@ -159,11 +163,11 @@ class CacheManager:
         """
         try:
             # Search for domain/channel/playlist/video_id/state.json
-            pattern = f"**/{video_id}/state.json"
-            matches = list(self.cache_base.glob(pattern))
-            if matches:
+            pattern = f"**/{glob.escape(video_id)}/state.json"
+            match = next(self.cache_base.glob(pattern), None)
+            if match:
                 # Use the first match, relative to cache_base
-                cache_dir = matches[0].parent
+                cache_dir = match.parent
                 rel_path = cache_dir.relative_to(self.cache_base)
                 logger.debug("Resolved %s via glob: %s", video_id, rel_path)
                 return str(rel_path)
@@ -368,8 +372,6 @@ class CacheManager:
         from claudetube.db.repos.videos import VideoRepository
         from claudetube.db.vec import VecStore
 
-        if not video_id or video_id in {".", ".."} or any(c in video_id for c in "/\\"):
-            raise ValueError("Expected a video ID")
         cache_dir = self.get_cache_dir(video_id)
         base = self.cache_base.resolve()
         target = cache_dir.resolve()

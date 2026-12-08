@@ -103,7 +103,7 @@ class OperationFactory:
                 logger.debug("Skipping '%s' for %s: %s", name, capability.name, e)
                 continue
 
-            if not provider.is_available():
+            if not provider.info.can(capability) or not provider.is_available():
                 logger.debug(
                     "Skipping '%s' for %s: not available",
                     name,
@@ -131,7 +131,7 @@ class OperationFactory:
         if cache_key and cache_key in self._provider_cache:
             return self._provider_cache[cache_key]
 
-        provider = get_provider(name, **kwargs)
+        provider = get_provider(name, **(self.config.provider_options(name) | kwargs))
 
         if cache_key:
             self._provider_cache[cache_key] = provider

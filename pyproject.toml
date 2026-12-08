@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claudetube"
-version = "1.0.0"
-description = "Let Claude watch YouTube videos - transcripts + on-demand frame extraction"
+version = "2.0.0"
+description = "Video transcripts, timestamped frames, and analysis for MCP clients and configurable AI providers"
 # MCP Registry identifier for server verification
 # mcp-name: io.github.thoughtpunch/claudetube
 readme = "README.md"
@@ -72,7 +72,7 @@ ollama = [
     "ollama>=0.6.5",
 ]
 litellm = [
-    "litellm>=1.112.3",
+    "litellm>=1.113.0",
 ]
 youtube-pot = [
     "bgutil-ytdlp-pot-provider>=2.0.2",
@@ -92,6 +92,9 @@ dev = [
 [project.scripts]
 claudetube = "claudetube.cli:main"
 claudetube-mcp = "claudetube.mcp_server:main"
+
+[tool.setuptools.data-files]
+"share/claudetube/skills/claudetube" = [".agents/skills/claudetube/SKILL.md"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

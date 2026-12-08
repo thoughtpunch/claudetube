@@ -6,7 +6,7 @@
 #
 # Place this file at:
 #   Project: .claudetube/config.yaml
-#   User:    ~/.config/claudetube/config.yaml
+#   User:    ~/.claudetube/config.yaml
 
 # YouTube authentication (recommended - prevents 403 errors)
 youtube:
@@ -47,8 +47,8 @@ providers:
   # FALLBACK CHAINS
   # ──────────────────────────────────────────────────────
   # If OpenAI fails (rate limit, outage), fall back through
-  # Anthropic, then to claude-code (always available in Claude Code).
+  # Anthropic, then to host (delegates to the MCP client).
   fallbacks:
     transcription: [openai, whisper-local]
-    vision: [anthropic, claude-code]
-    reasoning: [anthropic, claude-code]
+    vision: [anthropic, host]
+    reasoning: [anthropic, host]

@@ -343,7 +343,7 @@ class TestSearch:
     async def test_search_similar_no_extension(self, db):
         """Test search returns empty list when extension unavailable."""
         vec = VecStore(db)
-        with patch.object(vec, "_ensure_vec_table", return_value=False):
+        with patch.object(vec, "_load_extension", return_value=False):
             results = await vec.search_similar("query")
         assert results == []
 
@@ -352,7 +352,7 @@ class TestSearch:
         """Test search returns empty list when embedding fails."""
         vec = VecStore(db)
         with (
-            patch.object(vec, "_ensure_vec_table", return_value=True),
+            patch.object(vec, "_load_extension", return_value=True),
             patch.object(vec, "get_embedding", return_value=None),
         ):
             results = await vec.search_similar("query")

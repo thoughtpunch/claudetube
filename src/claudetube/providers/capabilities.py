@@ -267,6 +267,13 @@ PROVIDER_INFO: dict[str, ProviderInfo] = {
         cost_per_minute_audio=0.006,  # Standard model
         cost_tier=CostTier.CHEAP,
     ),
+    "host": ProviderInfo(
+        name="host",
+        capabilities=frozenset({Capability.VISION, Capability.REASON}),
+        cost_tier=CostTier.FREE,
+        cost_per_1m_input_tokens=0,
+        cost_per_1m_output_tokens=0,
+    ),
     "claude-code": ProviderInfo(
         name="claude-code",
         capabilities=frozenset({Capability.VISION, Capability.REASON}),
@@ -303,7 +310,7 @@ PROVIDER_INFO: dict[str, ProviderInfo] = {
     ),
     "litellm": ProviderInfo(
         name="litellm",
-        capabilities=frozenset({Capability.REASON}),
+        capabilities=frozenset({Capability.REASON, Capability.VISION}),
         supports_structured_output=True,  # Depends on underlying model
         supports_streaming=True,
         cost_tier=CostTier.MODERATE,

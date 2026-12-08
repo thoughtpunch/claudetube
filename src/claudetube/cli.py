@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-claudetube CLI - Let Claude watch YouTube videos.
+claudetube CLI - Analyze video URLs and local media.
 
 Usage:
     claudetube "https://youtube.com/watch?v=VIDEO_ID"
@@ -16,20 +16,39 @@ import sys
 from pathlib import Path
 
 from claudetube.config import get_cache_dir
-from claudetube.operations.processor import process_video
+from claudetube.models.local_file import LocalFileError, local_input
+from claudetube.operations.processor import process_local_video, process_video
 
 
 def _cmd_process(args):
     """Handle the default process-video command."""
     output_base = args.output or get_cache_dir()
 
-    result = process_video(
-        args.url,
-        output_base=output_base,
-        whisper_model=args.model,
-        extract_frames=args.frames,
-        frame_interval=args.interval,
-    )
+    try:
+        local = local_input(args.url)
+        if args.interval <= 0:
+            raise ValueError("Frame interval must be positive")
+        if local:
+            result = process_local_video(
+                args.url, output_base=output_base, whisper_model=args.model
+            )
+            if result.success and args.frames and local.is_video:
+                from claudetube.tools.ffmpeg import FFmpegTool
+
+                result.frames = FFmpegTool().extract_frames_interval(
+                    local.path, result.output_dir / "frames", args.interval
+                )
+        else:
+            result = process_video(
+                args.url,
+                output_base=output_base,
+                whisper_model=args.model,
+                extract_frames=args.frames,
+                frame_interval=args.interval,
+            )
+    except (LocalFileError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
 
     if result.success:
         print("\n=== RESULT ===")
@@ -164,7 +183,7 @@ def main():
     )
 
     parser = argparse.ArgumentParser(
-        description="Let Claude watch YouTube videos",
+        description="Analyze video URLs and local media",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -223,7 +242,7 @@ Examples:
     ee_parser.add_argument("-o", "--output", type=Path, help="Output directory")
 
     process_parser = subparsers.add_parser("process", help="Process a video URL")
-    process_parser.add_argument("url", help="Video URL")
+    process_parser.add_argument("url", help="Video URL or local media path")
     process_parser.add_argument("--frames", action="store_true", help="Extract frames")
     process_parser.add_argument(
         "--model", default="tiny", help="Whisper model (default: tiny)"

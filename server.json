@@ -6,12 +6,12 @@
     "url": "https://github.com/thoughtpunch/claudetube",
     "source": "github"
   },
-  "version": "1.0.0",
+  "version": "2.0.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "claudetube",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "transport": {
         "type": "stdio"
       },
@@ -21,7 +21,7 @@
         {
           "type": "named",
           "name": "--with",
-          "value": "claudetube[mcp]==1.0.0"
+          "value": "claudetube[mcp]"
         }
       ],
       "packageArguments": [
@@ -37,6 +37,10 @@
     {
       "name": "process_video_tool",
       "description": "Download and process a video from URL - fetches metadata, transcript, and thumbnail"
+    },
+    {
+      "name": "get_frame_image",
+      "description": "Return a JPEG at the requested timestamp directly to the MCP client"
     },
     {
       "name": "get_frames",
@@ -67,5 +71,5 @@
       "description": "Single-call video Q&A - provide URL and question, get answer"
     }
   ],
-  "serverInstructions": "Use claudetube when users share video URLs (YouTube, Vimeo, TikTok, etc.) and want to understand video content, extract information, or answer questions about what happens in videos. Start with process_video_tool, then use get_transcript for text content or get_frames/get_hq_frames for visual content."
+  "serverInstructions": "Use process_video_tool for video URLs or local files. Use get_transcript for spoken content and get_frame_image to inspect a visual moment in the current MCP client. Answer using the user's selected model and cite timestamps."
 }

@@ -28,32 +28,13 @@ claudetube downloads online videos, transcribes them with [faster-whisper](https
 
 ## Why This Exists
 
-**Claude doesn't have native video input.** When you share a YouTube link with Claude, it sees nothing—just a URL string.
-
-Google's Gemini can process video natively: pass a URL, ask a question, get an answer. One API call. Claude can't do this (yet), so claudetube exists to bridge that gap.
+A video link alone gives a text model little evidence to work with. ClaudeTube supplies a timestamped transcript and, when requested, the exact frames behind a slide, demonstration, or piece of code.
 
 I (Dan) built claudetube because I was using Claude to help me make a game, and I kept finding YouTube tutorials that explained exactly what I needed. The problem? I couldn't just *show* Claude the video.
 
 Every other YouTube MCP tool just dumps the transcript and calls it a day. But when a tutorial says "look at this code here" or "notice how the sprite moves", the transcript alone is useless. I needed Claude to actually *see* what I was seeing—to look at the code on screen, read the diagrams, understand the visual context.
 
 **[Read more about the vision](documentation/vision/problem-space.md)**
-
-## Honest Assessment: claudetube vs Native Video AI
-
-| Aspect | Gemini (native) | claudetube |
-|--------|-----------------|------------|
-| **UX** | URL + question → answer | process_video → get_frames → synthesize |
-| **Sites** | YouTube only (public) | 1,500+ sites via yt-dlp |
-| **Caching** | Reprocesses each time | Instant on second query |
-| **Cost** | 1fps × full duration | Extract only what you need |
-| **Precision** | 1fps sampling | Exact timestamps, HQ for code |
-| **Offline** | No | Yes (cached content) |
-
-**Where claudetube is worse:** More complex. Requires multi-step orchestration. 40 tools to learn.
-
-**Where claudetube wins:** Works on more sites, cheaper for repeated queries, finer control, works offline.
-
-**The goal:** Close the UX gap with a streamlined single-call interface while preserving the power-user capabilities. See the [roadmap](documentation/vision/roadmap.md).
 
 ## Quick Start
 
@@ -88,54 +69,30 @@ cd claudetube
 Or via pip (once published):
 
 ```bash
-pip install claudetube[mcp]
+pip install "claudetube[mcp]"
 ```
 
-### Install as MCP Server (Claude Code)
+### Connect your MCP client
 
-Add claudetube directly to Claude Code as an MCP server:
-
-```bash
-# Install the package first
-pip install claudetube[mcp]
-
-# Register with Claude Code
-claude mcp add --transport stdio claudetube -- claudetube-mcp
-```
-
-Or add to your `.mcp.json` / `~/.claude.json`:
+Register a stdio server named `claudetube` with command `claudetube-mcp` and no arguments. With the installer, use the absolute executable path it prints. For clients that use an `mcpServers` configuration:
 
 ```json
 {
   "mcpServers": {
-    "claudetube": {
-      "type": "stdio",
-      "command": "claudetube-mcp"
-    }
+    "claudetube": {"command": "claudetube-mcp", "args": []}
   }
 }
 ```
 
-Then restart Claude Code. All 40+ MCP tools will be available automatically.
+For Codex, run `codex mcp add claudetube -- claudetube-mcp`. For Claude Code, run `claude mcp add --transport stdio claudetube -- claudetube-mcp`. Reconnect and call `list_cached_videos` to verify the connection.
 
-### Traditional Install
-
-The installer does two things:
-1. Creates a Python venv at `~/.claudetube/venv/`
-2. Installs the `claudetube` package + dependencies (yt-dlp, faster-whisper)
-
-Then register the MCP server:
-```bash
-claude mcp add claudetube ~/.claudetube/venv/bin/claudetube-mcp
-```
-
-Restart Claude Code after registering.
+Your client supplies the host model. Text models can use transcripts and scene metadata. Image-capable models can inspect JPEGs through `get_frame_image`. For unattended server-side analysis with your own model or endpoint, see [provider setup](documentation/guides/providers.md). The portable workflow is in [SKILLS.md](SKILLS.md).
 
 ### Why not a pre-built binary?
 
 claudetube depends on faster-whisper (C++ transcription engine) and ffmpeg (system media tool). These have platform-specific native code that can't be bundled into a single static binary. The install script handles all of this automatically.
 
-## Usage with Claude Code
+## Ask your agent about a video
 
 Just talk naturally:
 
@@ -146,7 +103,7 @@ Just talk naturally:
 "Show me the code at 3:42"
 ```
 
-Claude will use the appropriate MCP tools automatically:
+A typical request uses these tools:
 1. Download and transcribe the video (~60s first time, cached after)
 2. Read the transcript
 3. If needed, extract frames to "see" specific moments
@@ -158,13 +115,14 @@ Claude will use the appropriate MCP tools automatically:
 |------|---------|
 | `ask_video` | **Simplest** - URL + question → answer (handles everything) |
 | `process_video_tool` | Download and transcribe a video |
-| `get_frames` | Extract frames at a timestamp |
+| `get_frame_image` | Return a JPEG directly to the client |
+| `get_frames` | Extract a range of frames on the server |
 | `get_hq_frames` | HQ frames for code/text/diagrams |
 | `watch_video_tool` | Deep analysis with evidence gathering |
 | `find_moments_tool` | Find moments matching a query |
 | `get_scenes` | Get scene structure and boundaries |
 
-All 40+ tools are auto-discovered by Claude when the MCP server is registered.
+Clients discover the current tool list through MCP.
 
 ## Python API
 
@@ -239,7 +197,7 @@ See [Configuration Guide](documentation/guides/configuration.md) for details.
 
 ## Architecture
 
-claudetube uses a **provider-based architecture** with a modular design. Video downloading is handled through `yt-dlp` (1,500+ sites), while AI capabilities (transcription, vision analysis, reasoning, embeddings) are served by a configurable provider system supporting 11 providers (OpenAI, Anthropic, Google, Deepgram, AssemblyAI, Ollama, Voyage, and more). The MCP server exposes 40 tools for video processing, scene analysis, entity extraction, knowledge graphs, and accessibility features. See [Architecture](documentation/architecture.md) for details.
+ClaudeTube downloads media through yt-dlp. The MCP server exposes video processing, search, and visual evidence to the host. Optional providers perform transcription, vision analysis, reasoning, and embeddings on the server. See [Architecture](documentation/architecture.md) and [provider setup](documentation/guides/providers.md).
 
 ## Development
 

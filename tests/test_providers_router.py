@@ -244,8 +244,8 @@ class TestGetForCapability:
             result = router.get_for_capability(Capability.VISION)
         assert result is mock_openai
 
-    def test_claude_code_ultimate_fallback_vision(self):
-        """Claude-code is used as ultimate fallback for VISION."""
+    def test_host_ultimate_fallback_vision(self):
+        """Host is used as ultimate fallback for VISION."""
         config = _make_config(
             vision_provider="anthropic",
             vision_fallbacks=["openai"],
@@ -253,12 +253,12 @@ class TestGetForCapability:
         router = ProviderRouter(config=config)
 
         mock_claude = _make_mock_provider(
-            "claude-code",
+            "host",
             frozenset({Capability.VISION, Capability.REASON}),
         )
 
         def _mock_get_provider(name, **kwargs):
-            if name == "claude-code":
+            if name == "host":
                 return mock_claude
             # All others fail
             raise ImportError(f"{name} not installed")
@@ -270,8 +270,8 @@ class TestGetForCapability:
             result = router.get_for_capability(Capability.VISION)
         assert result is mock_claude
 
-    def test_claude_code_ultimate_fallback_reason(self):
-        """Claude-code is used as ultimate fallback for REASON."""
+    def test_host_ultimate_fallback_reason(self):
+        """Host is used as ultimate fallback for REASON."""
         config = _make_config(
             reasoning_provider="openai",
             reasoning_fallbacks=["anthropic"],
@@ -279,12 +279,12 @@ class TestGetForCapability:
         router = ProviderRouter(config=config)
 
         mock_claude = _make_mock_provider(
-            "claude-code",
+            "host",
             frozenset({Capability.VISION, Capability.REASON}),
         )
 
         def _mock_get_provider(name, **kwargs):
-            if name == "claude-code":
+            if name == "host":
                 return mock_claude
             raise ImportError(f"{name} not installed")
 
@@ -944,8 +944,8 @@ class TestLogging:
         # Should log warning about preferred provider being unavailable
         assert "anthropic" in caplog.text
 
-    def test_logs_claude_code_ultimate_fallback(self, caplog):
-        """Using claude-code as ultimate fallback logs at INFO level."""
+    def test_logs_host_ultimate_fallback(self, caplog):
+        """Using host as ultimate fallback logs at INFO level."""
         config = _make_config(
             vision_provider="anthropic",
             vision_fallbacks=["openai"],
@@ -953,12 +953,12 @@ class TestLogging:
         router = ProviderRouter(config=config)
 
         mock_claude = _make_mock_provider(
-            "claude-code",
+            "host",
             frozenset({Capability.VISION, Capability.REASON}),
         )
 
         def _mock_get(name, **kwargs):
-            if name == "claude-code":
+            if name == "host":
                 return mock_claude
             raise ImportError(f"{name} not installed")
 
@@ -1060,7 +1060,7 @@ class TestFullRoutingFlow:
         assert "claude-code" not in attempted_providers
 
     def test_vision_flow_with_ultimate_fallback(self):
-        """Full vision routing falls through to claude-code."""
+        """Full vision routing falls through to host."""
         config = _make_config(
             vision_provider="anthropic",
             vision_fallbacks=["openai"],
@@ -1068,7 +1068,7 @@ class TestFullRoutingFlow:
         router = ProviderRouter(config=config)
 
         mock_claude = _make_mock_provider(
-            "claude-code",
+            "host",
             frozenset({Capability.VISION, Capability.REASON}),
         )
 
@@ -1076,7 +1076,7 @@ class TestFullRoutingFlow:
 
         def _mock_get(name, **kwargs):
             attempted_providers.append(name)
-            if name == "claude-code":
+            if name == "host":
                 return mock_claude
             raise ImportError(f"{name} not installed")
 
@@ -1087,7 +1087,7 @@ class TestFullRoutingFlow:
             result = router.get_for_capability(Capability.VISION)
 
         assert result is mock_claude
-        assert attempted_providers == ["anthropic", "openai", "claude-code"]
+        assert attempted_providers == ["anthropic", "openai", "host"]
 
     @pytest.mark.asyncio
     async def test_call_with_fallback_complete_chain(self):

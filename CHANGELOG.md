@@ -2,6 +2,13 @@
 
 All notable changes to claudetube are documented in this file.
 
+## [2.0.0] - Unreleased
+
+- Requires Python 3.12–3.14. The supported range reflects binary wheel availability for the video processing dependencies.
+- Adds a model-neutral MCP host provider, a portable Agent Skill, and JPEG frame delivery to remote clients. Custom models can use LiteLLM, OpenAI-compatible endpoints, or installed provider adapters.
+- Updates MCP and provider SDKs, and adds monthly Dependabot checks for Python, GitHub Actions, and Docker.
+- Fixes local-video processing over MCP, frame timestamps, SQLite cache imports and clearing, and searches across supported embedding dimensions.
+
 ## [1.0.0] - 2026-02-04
 
 **The 1.0.0 release** — claudetube is production-ready.

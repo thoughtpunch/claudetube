@@ -9,7 +9,7 @@
 #
 # Place this file at:
 #   Project: .claudetube/config.yaml
-#   User:    ~/.config/claudetube/config.yaml
+#   User:    ~/.claudetube/config.yaml
 
 # YouTube authentication (recommended - prevents 403 errors)
 youtube:
@@ -45,10 +45,10 @@ providers:
   # ──────────────────────────────────────────────────────
   # FALLBACK CHAINS
   # ──────────────────────────────────────────────────────
-  # If Gemini fails, fall back to claude-code (always available
-  # in Claude Code). Note: claude-code cannot do native video
+  # If Gemini fails, fall back to host (always available
+  # in the MCP client). The host receives individual frames for video
   # analysis — it will use frame-based analysis instead.
   fallbacks:
     transcription: [whisper-local]
-    vision: [claude-code]
-    reasoning: [claude-code]
+    vision: [host]
+    reasoning: [host]

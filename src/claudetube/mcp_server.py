@@ -11,7 +11,8 @@ import logging.handlers
 import sys
 from pathlib import Path
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Image, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 # Import search functionality
 from claudetube.analysis.search import find_moments, format_timestamp
@@ -27,7 +28,7 @@ from claudetube.cache.knowledge_graph import get_knowledge_graph, index_video_to
 from claudetube.cache.manager import CacheManager
 from claudetube.cache.scenes import has_scenes, load_scenes_data
 from claudetube.config import get_cache_dir
-from claudetube.models.local_file import is_local_file
+from claudetube.models.local_file import LocalFileError, local_input
 from claudetube.operations.extract_frames import (
     extract_frames as get_frames_at,
 )
@@ -39,8 +40,8 @@ from claudetube.operations.processor import process_local_video, process_video
 from claudetube.operations.transcribe import transcribe_video as _transcribe_video
 from claudetube.operations.watch import watch_video
 from claudetube.parsing.utils import extract_video_id
-from claudetube.providers.capabilities import PROVIDER_INFO, Capability
-from claudetube.providers.registry import list_all, list_available
+from claudetube.providers.capabilities import Capability
+from claudetube.providers.registry import get_provider_info, list_all, list_available
 
 # Keep stdout reserved for the MCP JSON-RPC transport.
 logging.basicConfig(level=logging.INFO, stream=sys.stderr)
@@ -92,7 +93,7 @@ def _get_playlist_context_for_video(video_id: str) -> dict | None:
     """Check if a video is part of any cached playlist and return context.
 
     Scans cached playlists to find if this video is a member. If found,
-    returns navigation context to help Claude understand the video's place
+    returns navigation context to help the client understand the video's place
     in a series and offer navigation options.
 
     Args:
@@ -191,23 +192,8 @@ async def process_video_tool(
         copy: For local files only - if True, copy the file to cache instead of symlink.
         force: Re-download and re-process even if cached (default: False).
     """
-    from claudetube.models.local_file import (
-        SUPPORTED_AUDIO_EXTENSIONS,
-        SUPPORTED_VIDEO_EXTENSIONS,
-        LocalFile,
-        LocalFileError,
-    )
-
-    local = is_local_file(url)
     try:
-        explicit_path = (
-            url.startswith(("file://", "./", "../", "~")) or Path(url).is_absolute()
-        )
-        media_filename = "://" not in url and Path(url).suffix.lower() in (
-            SUPPORTED_AUDIO_EXTENSIONS | SUPPORTED_VIDEO_EXTENSIONS
-        )
-        if not local and (explicit_path or media_filename):
-            LocalFile.parse(url)
+        local = local_input(url)
         if force:
             CacheManager(get_cache_dir()).clear(extract_video_id(url))
         if local:
@@ -252,9 +238,9 @@ async def process_video_tool(
     try:
         metadata = result.metadata or {}
         assessment = await assess_visual_criticality(
-            title=metadata.get("title", ""),
-            channel=metadata.get("channel", metadata.get("uploader", "")),
-            description=metadata.get("description", "")[:500] if metadata else "",
+            title=metadata.get("title") or "",
+            channel=metadata.get("channel") or metadata.get("uploader") or "",
+            description=(metadata.get("description") or "")[:500],
             transcript_excerpt=transcript_text[:2000] if transcript_text else "",
             task="general understanding",
         )
@@ -358,6 +344,30 @@ async def get_frames(
         }
 
     return json.dumps(result, indent=2)
+
+
+@mcp.tool()
+async def get_frame_image(
+    video_id_or_url: str, timestamp: float, quality: str = "medium"
+) -> Image:
+    """Return one JPEG directly to the MCP client at a timestamp in seconds."""
+    video_id = extract_video_id(video_id_or_url)
+    try:
+        _require_cached_video(video_id)
+        frames = await asyncio.to_thread(
+            get_frames_at,
+            video_id,
+            start_time=timestamp,
+            duration=1.0,
+            interval=1.0,
+            quality=quality,
+            output_base=get_cache_dir(),
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        raise ToolError(str(exc)) from exc
+    if not frames:
+        raise ToolError(f"No frame available at {timestamp:g}s for {video_id}")
+    return Image(path=frames[0])
 
 
 @mcp.tool()
@@ -874,7 +884,7 @@ async def generate_visual_transcripts(
         scene_id: Optional specific scene ID (None = all scenes).
         force: Re-generate even if cached (default: False).
         provider: Override vision provider (e.g., "anthropic", "openai", "google",
-            "claude-code"). If None, uses configured preference.
+            "host"). If None, uses configured preference.
     """
     from claudetube.operations.visual_transcript import generate_visual_transcript
 
@@ -891,12 +901,12 @@ async def generate_visual_transcripts(
         from claudetube.providers import get_provider
 
         vision_analyzer = get_provider(provider)
-    else:
-        try:
-            factory = get_factory()
-            vision_analyzer = factory.get_vision_analyzer()
-        except (RuntimeError, ImportError):
-            pass  # Fall back to default in generate_visual_transcript
+        if not vision_analyzer.info.supports_structured_output:
+            return json.dumps(
+                {
+                    "error": f"Provider {provider!r} cannot return a structured scene description. Use get_frame_image to inspect a frame in your client."
+                }
+            )
 
     result = await asyncio.to_thread(
         generate_visual_transcript,
@@ -938,7 +948,7 @@ async def extract_entities_tool(
         force: Re-extract even if cached (default: False).
         generate_visual: Generate visual.json from entities (default: True).
         provider: Override AI provider (e.g., "anthropic", "openai", "google",
-            "claude-code"). Provider must support VisionAnalyzer and/or Reasoner.
+            "host"). Provider must support VisionAnalyzer and/or Reasoner.
             If None, uses configured preference.
     """
     from claudetube.operations.entity_extraction import extract_entities_for_video
@@ -982,7 +992,7 @@ async def extract_entities_tool(
         reasoner=reasoner,
     )
 
-    # Handle claude-code delegation response
+    # Pass delegated work back to the current host.
     if isinstance(result, dict) and result.get("_delegate_to_host"):
         delegation = result.get("delegation", {})
         images = delegation.get("images", [])
@@ -991,14 +1001,13 @@ async def extract_entities_tool(
         schema_name = delegation.get("schema_name", "EntityExtractionResult")
         scene_id_extracted = delegation.get("scene_id", scene_id)
 
-        # Format response for host Claude to analyze images directly
-        # The host Claude will see this output and can read the images
         return json.dumps(
             {
                 "video_id": video_id,
                 "scene_id": scene_id_extracted,
                 "requires_vision_analysis": True,
                 "images": images,
+                "messages": delegation.get("messages", []),
                 "prompt": prompt,
                 "expected_schema": schema_name,
                 "schema": schema,
@@ -1081,7 +1090,7 @@ async def track_people_tool(
 
 
 def _format_moments_for_claude(moments: list[dict]) -> str:
-    """Format moments as readable text for Claude.
+    """Format moments as readable text for the client.
 
     Args:
         moments: List of moment dicts from SearchMoment.to_dict().
@@ -1158,7 +1167,7 @@ async def find_moments_tool(
     # Convert to dicts for JSON serialization
     moment_dicts = [m.to_dict() for m in moments]
 
-    # Format for Claude
+    # Format for the client
     output = {
         "video_id": video_id,
         "query": query,
@@ -1820,13 +1829,8 @@ async def describe_moment(
 
     prompt = " ".join(prompt_parts)
 
-    # Check if using claude-code provider (which delegates to host AI)
     provider_name = vision.info.name if vision else None
-    is_claude_code = provider_name == "claude-code"
-
-    if is_claude_code:
-        # claude-code provider delegates to the host AI to analyze images.
-        # Return the frame paths so the calling AI can read them directly.
+    if provider_name in {"host", "claude-code"}:
         return json.dumps(
             {
                 "video_id": video_id,
@@ -1834,16 +1838,14 @@ async def describe_moment(
                 "frame_count": len(frames),
                 "frame_paths": [str(f) for f in frames],
                 "description": None,
-                "provider": "claude-code",
+                "provider": provider_name,
                 "requires_host_analysis": True,
                 "analysis_prompt": prompt,
-                "note": "Use the Read tool to view the frame images and generate the description. "
-                "The frame_paths contain the images to analyze.",
+                "note": "Call get_frame_image with the video ID and timestamp to inspect the image in your MCP client.",
             },
             indent=2,
         )
 
-    # Non-claude-code providers can analyze directly
     try:
         result = await vision.analyze_images(
             images=[Path(f) for f in frames],
@@ -2150,10 +2152,13 @@ async def ask_video(
 
     # Step 1: Extract video ID and check cache
     try:
-        video_id = extract_video_id(url)
+        local = local_input(url)
+        video_id = local.video_id if local else extract_video_id(url)
         result["video_id"] = video_id
-    except Exception as e:
-        return json.dumps({"error": f"Invalid URL: {e}", "url": url})
+    except LocalFileError as exc:
+        return json.dumps({"error": str(exc), "url": url})
+    except ValueError as exc:
+        return json.dumps({"error": str(exc), "url": url})
 
     cache = CacheManager(get_cache_dir())
     cache_dir = cache.get_cache_dir(video_id)
@@ -2162,7 +2167,7 @@ async def ask_video(
     if not cache_dir.exists() or not (cache_dir / "state.json").exists():
         result["steps"].append("processing_video")
         try:
-            processor = process_local_video if is_local_file(url) else process_video
+            processor = process_local_video if local else process_video
             processed = await asyncio.to_thread(
                 processor, url, output_base=get_cache_dir(), whisper_model=whisper_model
             )
@@ -2264,13 +2269,14 @@ async def list_providers_tool() -> str:
     available = list_available()
     all_providers = list_all()
 
+    info = {name: get_provider_info(name) for name in all_providers}
+
     # Build capability -> provider mapping
     capabilities: dict[str, dict] = {}
     for cap in Capability:
         cap_providers = []
         for name in all_providers:
-            info = PROVIDER_INFO.get(name)
-            if info and info.can(cap):
+            if cap.name in info[name]["capabilities"]:
                 cap_providers.append(
                     {
                         "name": name,

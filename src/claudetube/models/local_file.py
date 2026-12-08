@@ -218,6 +218,22 @@ def is_local_file(input_str: str) -> bool:
     return LocalFile.try_parse(input_str) is not None
 
 
+def local_input(input_str: str) -> LocalFile | None:
+    """Resolve a local input and report missing files before URL processing."""
+    if input_str.startswith(("http://", "https://")):
+        return None
+    explicit = (
+        input_str.startswith(("file://", "./", "../", "~"))
+        or Path(input_str).is_absolute()
+    )
+    media_name = "://" not in input_str and Path(input_str).suffix.lower() in (
+        SUPPORTED_VIDEO_EXTENSIONS | SUPPORTED_AUDIO_EXTENSIONS
+    )
+    if explicit or media_name or is_local_file(input_str):
+        return LocalFile.parse(input_str)
+    return None
+
+
 def is_url(input_str: str) -> bool:
     """Check if input string is a URL (not a local file)."""
     if not input_str or not isinstance(input_str, str):

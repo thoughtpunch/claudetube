@@ -163,9 +163,9 @@ class VecStore:
         """Check if vector operations are available.
 
         Returns:
-            True if sqlite-vec is loaded and vec0 table exists.
+            True if sqlite-vec is loaded.
         """
-        return self._ensure_vec_table()
+        return self._load_extension()
 
     async def get_embedding(self, text: str) -> list[float] | None:
         """Get embedding vector from the configured provider.
@@ -248,7 +248,7 @@ class VecStore:
             logger.debug("Skipping empty text for video %s", video_uuid)
             return None
 
-        embedding = await self.get_embedding(text) if self._ensure_vec_table() else None
+        embedding = await self.get_embedding(text) if self._load_extension() else None
         if embedding and not self._ensure_vec_table(len(embedding)):
             embedding = None
         return self.store_embedding(
@@ -325,7 +325,7 @@ class VecStore:
             start_time, end_time, distance. Sorted by distance (closest first).
             Returns empty list if vector operations unavailable.
         """
-        if not self._ensure_vec_table():
+        if not self._load_extension():
             return []
 
         # Generate query embedding

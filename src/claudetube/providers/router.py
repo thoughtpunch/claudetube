@@ -39,8 +39,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Capabilities where claude-code can serve as ultimate fallback
-_CLAUDE_CODE_CAPABILITIES = frozenset({Capability.VISION, Capability.REASON})
+# Capabilities where host can serve as ultimate fallback
+_HOST_CAPABILITIES = frozenset({Capability.VISION, Capability.REASON})
 
 # Maximum retries on 429 rate limit before falling back
 _RATE_LIMIT_RETRIES = 2
@@ -53,7 +53,7 @@ class NoProviderError(Exception):
     """Raised when no provider is available for a requested capability.
 
     This error indicates that neither the preferred provider, fallback chain,
-    nor the claude-code ultimate fallback can satisfy the requested capability.
+    nor the host ultimate fallback can satisfy the requested capability.
 
     Attributes:
         capability: The capability that could not be satisfied.
@@ -83,7 +83,7 @@ class ProviderRouter:
 
     1. Preferred provider from config (e.g., config.vision_provider)
     2. Fallback chain from config (e.g., config.vision_fallbacks)
-    3. Claude Code as ultimate fallback (for VISION and REASON only)
+    3. the MCP host as ultimate fallback (for VISION and REASON only)
 
     If no provider can be found, raises NoProviderError.
 
@@ -157,8 +157,8 @@ class ProviderRouter:
         from claudetube.providers.registry import get_provider
 
         try:
-            provider = get_provider(name)
-        except (ImportError, ValueError) as e:
+            provider = get_provider(name, **self._config.provider_options(name))
+        except (ImportError, ValueError, TypeError) as e:
             logger.warning("Failed to load provider '%s': %s", name, e)
             return None
 
@@ -198,7 +198,7 @@ class ProviderRouter:
         Tries providers in this order:
         1. Preferred provider from config
         2. Fallback chain from config (sorted by cost if cost_preference="cost")
-        3. Claude Code as ultimate fallback (VISION/REASON only)
+        3. the MCP host as ultimate fallback (VISION/REASON only)
 
         When cost_preference is "cost" (the default), fallback providers are
         sorted so cheaper providers are tried first. When "quality", the
@@ -225,7 +225,7 @@ class ProviderRouter:
         if preferred_name is not None:
             tried.add(preferred_name)
             provider = self._try_load_provider(preferred_name)
-            if provider is not None:
+            if provider is not None and provider.info.can(capability):
                 logger.info(
                     "Selected preferred provider '%s' for %s",
                     preferred_name,
@@ -248,7 +248,7 @@ class ProviderRouter:
                 continue
             tried.add(fallback_name)
             provider = self._try_load_provider(fallback_name)
-            if provider is not None:
+            if provider is not None and provider.info.can(capability):
                 logger.info(
                     "Selected fallback provider '%s' for %s",
                     fallback_name,
@@ -261,13 +261,15 @@ class ProviderRouter:
                 capability.name,
             )
 
-        # 3. Claude Code as ultimate fallback (VISION and REASON only)
-        if capability in _CLAUDE_CODE_CAPABILITIES and "claude-code" not in tried:
-            tried.add("claude-code")
-            provider = self._try_load_provider("claude-code")
-            if provider is not None:
+        # 3. the MCP host as ultimate fallback (VISION and REASON only)
+        if capability in _HOST_CAPABILITIES and tried.isdisjoint(
+            {"host", "claude-code"}
+        ):
+            tried.add("host")
+            provider = self._try_load_provider("host")
+            if provider is not None and provider.info.can(capability):
                 logger.info(
-                    "Selected claude-code as ultimate fallback for %s",
+                    "Selected host as ultimate fallback for %s",
                     capability.name,
                 )
                 return provider
@@ -335,7 +337,7 @@ class ProviderRouter:
         structured JSON responses, this method ensures the provider supports
         the `schema` parameter in analyze_images().
 
-        Providers like claude-code cannot return structured output because they
+        Providers like host cannot return structured output because they
         format content for display rather than making API calls. This method
         filters them out.
 
@@ -393,7 +395,7 @@ class ProviderRouter:
                     fallback_name,
                 )
 
-        # 3. claude-code is NOT a valid fallback for structured output
+        # 3. host is NOT a valid fallback for structured output
         # (it cannot return JSON schemas, only formatted text)
 
         raise NoProviderError(
@@ -816,7 +818,7 @@ class ProviderRouter:
         if preferred is not None:
             tried.add(preferred)
             provider = self._try_load_provider(preferred)
-            if provider is not None:
+            if provider is not None and provider.info.can(capability):
                 result.append((preferred, provider))
 
         # 2. Fallback chain (optionally sorted by cost)
@@ -829,15 +831,17 @@ class ProviderRouter:
                 continue
             tried.add(name)
             provider = self._try_load_provider(name)
-            if provider is not None:
+            if provider is not None and provider.info.can(capability):
                 result.append((name, provider))
 
         # 3. Claude-code ultimate fallback for VISION/REASON
-        if capability in _CLAUDE_CODE_CAPABILITIES and "claude-code" not in tried:
-            tried.add("claude-code")
-            provider = self._try_load_provider("claude-code")
-            if provider is not None:
-                result.append(("claude-code", provider))
+        if capability in _HOST_CAPABILITIES and tried.isdisjoint(
+            {"host", "claude-code"}
+        ):
+            tried.add("host")
+            provider = self._try_load_provider("host")
+            if provider is not None and provider.info.can(capability):
+                result.append(("host", provider))
 
         return result
 

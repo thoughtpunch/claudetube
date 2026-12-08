@@ -66,9 +66,9 @@ class TestInfoAndCapabilities:
         provider = LitellmProvider()
         assert not provider.info.can(Capability.TRANSCRIBE)
 
-    def test_no_vision(self):
+    def test_multimodal_vision(self):
         provider = LitellmProvider()
-        assert not provider.info.can(Capability.VISION)
+        assert provider.info.can(Capability.VISION)
 
     def test_no_video(self):
         provider = LitellmProvider()

@@ -21,7 +21,9 @@ Example:
 from __future__ import annotations
 
 import logging
+from functools import cache
 from importlib import import_module
+from importlib.metadata import EntryPoint, entry_points
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -43,6 +45,7 @@ PROVIDER_MODULES: dict[str, str] = {
     "voyage": "claudetube.providers.voyage",
     "local-embedder": "claudetube.providers.local_embedder",
     "ollama": "claudetube.providers.ollama",
+    "host": "claudetube.providers.host",
     "claude-code": "claudetube.providers.claude_code",
     "litellm": "claudetube.providers.litellm",
 }
@@ -87,6 +90,18 @@ PROVIDER_ALIASES: dict[str, str] = {
 _cache: dict[str, Provider] = {}
 
 
+def is_model_reference(name: str) -> bool:
+    """A qualified LiteLLM provider/model identifier, preserving the deployment's case."""
+    vendor, separator, model = name.strip().partition("/")
+    return bool(
+        separator
+        and vendor
+        and model
+        and ":" not in vendor
+        and not model.startswith("/")
+    )
+
+
 def _resolve_name(name: str) -> str:
     """Resolve provider aliases to canonical names.
 
@@ -102,6 +117,8 @@ def _resolve_name(name: str) -> str:
         >>> _resolve_name("OpenAI")
         'openai'
     """
+    if is_model_reference(name):
+        return "litellm"
     normalized = name.lower().strip()
     return PROVIDER_ALIASES.get(normalized, normalized)
 
@@ -127,51 +144,19 @@ def _canonical_to_class_name(canonical: str) -> str:
     return "".join(part.title() for part in parts) + "Provider"
 
 
-def get_provider(name: str, **kwargs) -> Provider:
-    """Get a provider instance by name.
+@cache
+def provider_plugins() -> dict[str, EntryPoint]:
+    """Find installed third-party provider adapters without importing them."""
+    return {
+        ep.name: ep
+        for ep in entry_points(group="claudetube.providers")
+        if ep.name == ep.name.strip().lower()
+        and ep.name not in PROVIDER_MODULES
+        and ep.name not in PROVIDER_ALIASES
+    }
 
-    Providers are lazily loaded - the module is only imported when first
-    requested. Instances are cached for reuse unless custom kwargs are
-    provided.
 
-    Args:
-        name: Provider name or alias (e.g., "openai", "gpt-4o", "whisper-local").
-            Case-insensitive.
-        **kwargs: Provider-specific configuration (e.g., model_size, api_key).
-            If provided, instance is not cached.
-
-    Returns:
-        Provider instance ready for use.
-
-    Raises:
-        ValueError: If provider name is unknown.
-        ImportError: If provider module fails to import (missing dependencies).
-
-    Example:
-        >>> provider = get_provider("whisper-local", model_size="small")
-        >>> provider = get_provider("gpt-4o")  # Alias for openai
-        >>> provider = get_provider("openai", model="gpt-4o-mini")
-    """
-    canonical = _resolve_name(name)
-
-    # Check cache (only if no kwargs - kwargs might change config)
-    cache_key = canonical if not kwargs else None
-    if cache_key and cache_key in _cache:
-        logger.debug(f"Returning cached provider: {canonical}")
-        return _cache[cache_key]
-
-    # Validate provider name
-    if canonical not in PROVIDER_MODULES:
-        available = ", ".join(sorted(PROVIDER_MODULES.keys()))
-        aliases_for_display = ", ".join(
-            f'"{alias}"' for alias in sorted(PROVIDER_ALIASES.keys())[:5]
-        )
-        raise ValueError(
-            f"Unknown provider '{name}'. "
-            f"Available providers: {available}. "
-            f"Common aliases: {aliases_for_display}, etc."
-        )
-
+def _builtin_provider_class(canonical: str):
     # Lazy import the provider module
     module_path = PROVIDER_MODULES[canonical]
     try:
@@ -225,6 +210,60 @@ def get_provider(name: str, **kwargs) -> Provider:
     else:
         provider_class = getattr(module, class_name)
 
+    return provider_class
+
+
+def get_provider(name: str, **kwargs) -> Provider:
+    """Get a provider instance by name.
+
+    Providers are lazily loaded - the module is only imported when first
+    requested. Instances are cached for reuse unless custom kwargs are
+    provided.
+
+    Args:
+        name: Provider name or alias (e.g., "openai", "gpt-4o", "whisper-local").
+            Case-insensitive.
+        **kwargs: Provider-specific configuration (e.g., model_size, api_key).
+            If provided, instance is not cached.
+
+    Returns:
+        Provider instance ready for use.
+
+    Raises:
+        ValueError: If provider name is unknown.
+        ImportError: If provider module fails to import (missing dependencies).
+
+    Example:
+        >>> provider = get_provider("whisper-local", model_size="small")
+        >>> provider = get_provider("gpt-4o")  # Alias for openai
+        >>> provider = get_provider("openai", model="gpt-4o-mini")
+    """
+    canonical = _resolve_name(name)
+    if is_model_reference(name):
+        kwargs.setdefault("model", name.strip())
+
+    # Check cache (only if no kwargs - kwargs might change config)
+    cache_key = canonical if not kwargs else None
+    if cache_key and cache_key in _cache:
+        logger.debug(f"Returning cached provider: {canonical}")
+        return _cache[cache_key]
+
+    # Validate provider name
+    if canonical not in PROVIDER_MODULES and canonical not in provider_plugins():
+        available = ", ".join(list_all())
+        aliases_for_display = ", ".join(
+            f'"{alias}"' for alias in sorted(PROVIDER_ALIASES.keys())[:5]
+        )
+        raise ValueError(
+            f"Unknown provider '{name}'. "
+            f"Available providers: {available}. "
+            f"Common aliases: {aliases_for_display}, etc."
+        )
+
+    adapter = provider_plugins().get(canonical)
+    provider_class = adapter.load() if adapter else _builtin_provider_class(canonical)
+    class_name = provider_class.__name__
+
     # Instantiate the provider
     try:
         instance = provider_class(**kwargs)
@@ -259,11 +298,14 @@ def list_available() -> list[str]:
         >>> print(available)
         ['claude-code', 'whisper-local']
     """
+    from claudetube.providers.config import get_providers_config
+
+    config = get_providers_config()
     available = []
 
-    for name in PROVIDER_MODULES:
+    for name in list_all():
         try:
-            provider = get_provider(name)
+            provider = get_provider(name, **config.provider_options(name))
             if provider.is_available():
                 available.append(name)
                 logger.debug(f"Provider '{name}' is available")
@@ -291,7 +333,7 @@ def list_all() -> list[str]:
         >>> print(all_providers)
         ['anthropic', 'assemblyai', 'claude-code', 'deepgram', ...]
     """
-    return sorted(PROVIDER_MODULES.keys())
+    return sorted(PROVIDER_MODULES.keys() | provider_plugins().keys())
 
 
 def clear_cache() -> None:
@@ -305,6 +347,7 @@ def clear_cache() -> None:
         >>> provider = get_provider("openai")  # Creates new instance
     """
     _cache.clear()
+    provider_plugins.cache_clear()
     logger.debug("Provider cache cleared")
 
 
@@ -332,8 +375,19 @@ def get_provider_info(name: str) -> dict:
 
     canonical = _resolve_name(name)
 
-    if canonical in PROVIDER_INFO:
-        info = PROVIDER_INFO[canonical]
+    info = PROVIDER_INFO.get(canonical)
+    if info is None and canonical in provider_plugins():
+        from claudetube.providers.config import get_providers_config
+
+        try:
+            info = get_provider(
+                canonical, **get_providers_config().provider_options(canonical)
+            ).info
+        except (ImportError, TypeError, ValueError):
+            logger.debug(
+                "Provider metadata unavailable for %s", canonical, exc_info=True
+            )
+    if info is not None:
         return {
             "name": info.name,
             "capabilities": [c.name for c in info.capabilities],
@@ -387,8 +441,8 @@ def get_canonical_name(name: str) -> str:
         'whisper-local'
     """
     canonical = _resolve_name(name)
-    if canonical not in PROVIDER_MODULES:
-        available = ", ".join(sorted(PROVIDER_MODULES.keys()))
+    if canonical not in PROVIDER_MODULES and canonical not in provider_plugins():
+        available = ", ".join(list_all())
         raise ValueError(f"Unknown provider '{name}'. Available: {available}")
     return canonical
 

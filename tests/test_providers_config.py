@@ -154,15 +154,15 @@ class TestProvidersConfig:
         """Test default config values."""
         config = ProvidersConfig()
         assert config.transcription_provider == "whisper-local"
-        assert config.vision_provider == "claude-code"
-        assert config.reasoning_provider == "claude-code"
+        assert config.vision_provider == "host"
+        assert config.reasoning_provider == "host"
         assert config.video_provider is None
         assert config.embedding_provider == "voyage"
         assert config.whisper_local_model == "small"
         assert config.ollama_model == "llava:13b"
         assert config.transcription_fallbacks == ["whisper-local"]
-        assert config.vision_fallbacks == ["claude-code"]
-        assert config.reasoning_fallbacks == ["claude-code"]
+        assert config.vision_fallbacks == ["host"]
+        assert config.reasoning_fallbacks == ["host"]
 
     def test_get_provider_config_creates_default(self):
         """Test get_provider_config creates default for unknown provider."""
@@ -199,7 +199,7 @@ class TestLoadProvidersConfig:
         config = load_providers_config(None)
         assert isinstance(config, ProvidersConfig)
         assert config.transcription_provider == "whisper-local"
-        assert config.vision_provider == "claude-code"
+        assert config.vision_provider == "host"
 
     def test_empty_config_returns_defaults(self, monkeypatch):
         """Test empty dict returns defaults."""
@@ -412,7 +412,7 @@ class TestLoadProvidersConfig:
 
         yaml = {"providers": {"fallbacks": {"vision": "not-a-list"}}}
         config = load_providers_config(yaml)
-        assert config.vision_fallbacks == ["claude-code"]  # Default unchanged
+        assert config.vision_fallbacks == ["host"]  # Default unchanged
 
 
 class TestLegacyEnvVars:
@@ -925,3 +925,53 @@ class TestValidateProvidersConfig:
         assert result.is_valid is True
         # Should not warn about unknown provider since gemini -> google
         assert not any("unknown provider" in w.lower() for w in result.warnings)
+
+
+def test_installed_provider_entry_point_respects_yaml(tmp_path, monkeypatch):
+    from claudetube.providers import registry
+    from claudetube.providers.capabilities import Capability
+    from claudetube.providers.config import load_providers_config
+    from claudetube.providers.router import ProviderRouter
+
+    metadata = tmp_path / "custom_video_adapter-1.0.dist-info"
+    metadata.mkdir()
+    (metadata / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: custom-video-adapter\nVersion: 1.0\n"
+    )
+    (metadata / "entry_points.txt").write_text(
+        "[claudetube.providers]\ncustom-inference = custom_video_adapter:CustomProvider\n"
+    )
+    (tmp_path / "custom_video_adapter.py").write_text(
+        "from claudetube.providers.host import HostProvider\n"
+        "from claudetube.providers.capabilities import Capability, ProviderInfo\n"
+        "class CustomProvider(HostProvider):\n"
+        "    info = ProviderInfo(name='custom-inference', capabilities=frozenset({Capability.REASON}))\n"
+        "    def __init__(self, model): self.model = model\n"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    registry.clear_cache()
+    try:
+        raw = {
+            "providers": {
+                "custom-inference": {"model": "Custom/Deployment-A"},
+                "preferences": {"reasoning": "custom-inference"},
+            }
+        }
+        assert not validate_providers_config(raw).warnings
+        config = load_providers_config(raw)
+        monkeypatch.setattr(
+            "claudetube.providers.config.get_providers_config", lambda: config
+        )
+        assert registry.get_provider_info("custom-inference")["capabilities"] == [
+            "REASON"
+        ]
+        assert "custom-inference" in registry.list_all()
+        provider = ProviderRouter(config=config).get_for_capability(Capability.REASON)
+        assert (
+            provider.info.name == "custom-inference"
+            and provider.model == "Custom/Deployment-A"
+        )
+        qualified = registry.get_provider("vendor/Custom/Deployment-A")
+        assert qualified._model == "vendor/Custom/Deployment-A"
+    finally:
+        registry.clear_cache()

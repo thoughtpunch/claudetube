@@ -56,13 +56,13 @@ class TestRoutingWithDefaultConfig:
 
         assert provider is mock_whisper
 
-    def test_default_vision_uses_claude_code(self):
-        """Default config routes vision to claude-code."""
+    def test_default_vision_uses_host(self):
+        """Default config routes vision to host."""
         config = ProvidersConfig()
-        assert config.vision_provider == "claude-code"
+        assert config.vision_provider == "host"
 
         mock_claude = _make_mock_provider(
-            "claude-code", {Capability.VISION, Capability.REASON}
+            "host", {Capability.VISION, Capability.REASON}
         )
 
         with patch(
@@ -74,13 +74,13 @@ class TestRoutingWithDefaultConfig:
 
         assert provider is mock_claude
 
-    def test_default_reasoning_uses_claude_code(self):
-        """Default config routes reasoning to claude-code."""
+    def test_default_reasoning_uses_host(self):
+        """Default config routes reasoning to host."""
         config = ProvidersConfig()
-        assert config.reasoning_provider == "claude-code"
+        assert config.reasoning_provider == "host"
 
         mock_claude = _make_mock_provider(
-            "claude-code", {Capability.VISION, Capability.REASON}
+            "host", {Capability.VISION, Capability.REASON}
         )
 
         with patch(
@@ -202,19 +202,19 @@ class TestFallbackChains:
 
         assert provider is mock_openai
 
-    def test_claude_code_ultimate_fallback_for_vision(self):
-        """Claude-code should be ultimate fallback for vision."""
+    def test_host_ultimate_fallback_for_vision(self):
+        """Host should be ultimate fallback for vision."""
         config = ProvidersConfig(
             vision_provider="anthropic",
             vision_fallbacks=["openai"],
         )
 
         mock_claude = _make_mock_provider(
-            "claude-code", {Capability.VISION, Capability.REASON}
+            "host", {Capability.VISION, Capability.REASON}
         )
 
         def _mock_get_provider(name, **kwargs):
-            if name == "claude-code":
+            if name == "host":
                 return mock_claude
             raise ImportError(f"{name} not installed")
 
@@ -227,19 +227,19 @@ class TestFallbackChains:
 
         assert provider is mock_claude
 
-    def test_claude_code_ultimate_fallback_for_reasoning(self):
-        """Claude-code should be ultimate fallback for reasoning."""
+    def test_host_ultimate_fallback_for_reasoning(self):
+        """Host should be ultimate fallback for reasoning."""
         config = ProvidersConfig(
             reasoning_provider="openai",
             reasoning_fallbacks=[],
         )
 
         mock_claude = _make_mock_provider(
-            "claude-code", {Capability.VISION, Capability.REASON}
+            "host", {Capability.VISION, Capability.REASON}
         )
 
         def _mock_get_provider(name, **kwargs):
-            if name == "claude-code":
+            if name == "host":
                 return mock_claude
             raise ImportError(f"{name} not installed")
 
@@ -434,5 +434,5 @@ class TestConfigToRouterIntegration:
 
         # Defaults should point to always-available providers
         assert config.transcription_provider == "whisper-local"
-        assert config.vision_provider == "claude-code"
-        assert config.reasoning_provider == "claude-code"
+        assert config.vision_provider == "host"
+        assert config.reasoning_provider == "host"

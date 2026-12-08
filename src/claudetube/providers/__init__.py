@@ -124,9 +124,12 @@ def get_provider(name: str, **kwargs) -> Provider | Any:
         >>> provider = get_provider("whisper-local", model_size="small")
         >>> result = await provider.transcribe(audio_path)
     """
+    from claudetube.providers.config import get_providers_config
     from claudetube.providers.registry import get_provider as _get_provider
 
-    return _get_provider(name, **kwargs)
+    return _get_provider(
+        name, **(get_providers_config().provider_options(name) | kwargs)
+    )
 
 
 def list_available() -> list[str]:

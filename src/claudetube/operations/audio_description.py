@@ -393,7 +393,7 @@ def _find_provider_for_capability(capability_name: str) -> Provider | None:
         pass
 
     # 2. Fall back to raw registry scanning (backward compat)
-    from claudetube.providers.registry import get_provider, list_available
+    from claudetube.providers import get_provider, list_available
 
     for name in list_available():
         try:

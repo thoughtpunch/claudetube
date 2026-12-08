@@ -3,7 +3,7 @@ updates:
   - package-ecosystem: uv
     directory: /
     schedule:
-      interval: daily
+      interval: monthly
     allow:
       - dependency-type: all
     groups:
@@ -12,8 +12,8 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: daily
+      interval: monthly
   - package-ecosystem: docker
     directory: /
     schedule:
-      interval: daily
+      interval: monthly

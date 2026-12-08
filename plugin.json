@@ -1,7 +1,7 @@
 {
   "$schema": "https://code.claude.com/schemas/plugin.json",
   "name": "claudetube",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "displayName": "ClaudeTube - YouTube Video Analysis",
   "description": "Process and analyze YouTube videos with transcripts, frame extraction, scene detection, and intelligent video Q&A. Supports 1500+ video sites via yt-dlp.",
   "author": "Daniel Barrett",

@@ -21,8 +21,8 @@ YAML structure:
         api_key: ${ANTHROPIC_API_KEY}
       preferences:
         transcription: whisper-local
-        vision: claude-code
-        reasoning: claude-code
+        vision: host
+        reasoning: host
       fallbacks:
         vision: [anthropic, openai, claude-code]
 """
@@ -34,6 +34,8 @@ import os
 import re
 from dataclasses import dataclass, field
 from typing import Any
+
+from claudetube.providers.registry import provider_plugins
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +58,7 @@ _ALL_PROVIDERS = frozenset(
         "voyage",
         "whisper-local",
         "claude-code",
+        "host",
         "ollama",
         "local-embedder",
         "litellm",
@@ -146,9 +149,9 @@ class ProvidersConfig:
 
     # Preferences (which provider to use for each capability)
     transcription_provider: str = "whisper-local"
-    vision_provider: str = "claude-code"
+    vision_provider: str = "host"
     video_provider: str | None = None
-    reasoning_provider: str = "claude-code"
+    reasoning_provider: str = "host"
     embedding_provider: str = "voyage"
 
     # Cost preference: "cost" prefers cheaper providers, "quality" uses config order
@@ -158,12 +161,35 @@ class ProvidersConfig:
     transcription_fallbacks: list[str] = field(
         default_factory=lambda: ["whisper-local"]
     )
-    vision_fallbacks: list[str] = field(default_factory=lambda: ["claude-code"])
-    reasoning_fallbacks: list[str] = field(default_factory=lambda: ["claude-code"])
+    vision_fallbacks: list[str] = field(default_factory=lambda: ["host"])
+    reasoning_fallbacks: list[str] = field(default_factory=lambda: ["host"])
 
     # Parallel fallback: try providers concurrently, return first success.
     # Keyed by capability name (transcription, vision, reasoning, embedding).
     parallel_fallback: dict[str, bool] = field(default_factory=dict)
+
+    def provider_options(self, name: str) -> dict[str, Any]:
+        """Constructor options for a provider, retaining the exact model ID."""
+        from claudetube.providers.registry import is_model_reference
+
+        # A direct model reference uses its vendor credentials, independently of
+        # an explicitly configured LiteLLM proxy or other model profile.
+        if is_model_reference(name):
+            return {}
+        canonical = _resolve_provider_name(name)
+        provider = self.providers.get(canonical)
+        options = dict(provider.extra) if provider else {}
+        if provider and provider.model:
+            options["model"] = provider.model
+        if provider and provider.api_key:
+            options["api_key"] = provider.api_key
+        if canonical == "ollama" and self.ollama_model != "llava:13b":
+            options.update(
+                vision_model=self.ollama_model, reason_model=self.ollama_model
+            )
+        if canonical == "whisper-local" and self.whisper_local_model != "small":
+            options["model_size"] = self.whisper_local_model
+        return options
 
     def get_provider_config(self, name: str) -> ProviderConfig:
         """Get config for a specific provider, creating default if needed.
@@ -285,13 +311,9 @@ def _resolve_provider_name(name: str) -> str:
     Uses the registry's alias mapping if available, otherwise returns
     the lowercased name.
     """
-    try:
-        from claudetube.providers.registry import PROVIDER_ALIASES
+    from claudetube.providers.registry import _resolve_name
 
-        normalized = name.lower().strip()
-        return PROVIDER_ALIASES.get(normalized, normalized)
-    except ImportError:
-        return name.lower().strip()
+    return _resolve_name(name)
 
 
 def _check_provider_capability(provider_name: str, capability_name: str) -> str | None:
@@ -365,16 +387,20 @@ def validate_providers_config(
         )
         return result
 
+    plugins = provider_plugins().keys()
+    known_providers = _ALL_PROVIDERS | plugins
+    valid_keys = _VALID_PROVIDERS_KEYS | plugins
+
     # Check for unknown top-level keys
     for key in providers_section:
-        if key not in _VALID_PROVIDERS_KEYS:
+        if key not in valid_keys:
             result.warnings.append(
                 f"Unknown key '{key}' in providers section. "
-                f"Valid keys: {', '.join(sorted(_VALID_PROVIDERS_KEYS))}"
+                f"Valid keys: {', '.join(sorted(valid_keys))}"
             )
 
     # Validate provider configs (must be dicts)
-    for provider_name in _KNOWN_PROVIDERS:
+    for provider_name in _KNOWN_PROVIDERS | provider_plugins().keys():
         if provider_name in providers_section:
             raw = providers_section[provider_name]
             if not isinstance(raw, dict):
@@ -447,11 +473,11 @@ def validate_providers_config(
                 canonical = _resolve_provider_name(provider_name)
 
                 # Check if it's a known provider
-                if canonical not in _ALL_PROVIDERS:
+                if canonical not in known_providers:
                     result.warnings.append(
                         f"Preference '{pref_key}' references unknown provider "
                         f"'{provider_name}'. "
-                        f"Known providers: {', '.join(sorted(_ALL_PROVIDERS))}"
+                        f"Known providers: {', '.join(sorted(known_providers))}"
                     )
                     continue
 
@@ -491,11 +517,11 @@ def validate_providers_config(
                 for provider_name in chain:
                     provider_str = str(provider_name)
                     canonical = _resolve_provider_name(provider_str)
-                    if canonical not in _ALL_PROVIDERS:
+                    if canonical not in known_providers:
                         result.warnings.append(
                             f"Fallback chain '{fb_key}' references unknown "
                             f"provider '{provider_str}'. "
-                            f"Known providers: {', '.join(sorted(_ALL_PROVIDERS))}"
+                            f"Known providers: {', '.join(sorted(known_providers))}"
                         )
                     else:
                         cap_err = _check_provider_capability(canonical, cap_name)
@@ -537,7 +563,7 @@ def load_providers_config(config_dict: dict | None = None) -> ProvidersConfig:
     config = ProvidersConfig()
 
     # Load provider-specific configs
-    for provider_name in _KNOWN_PROVIDERS:
+    for provider_name in _KNOWN_PROVIDERS | provider_plugins().keys():
         if provider_name in providers_section:
             raw = providers_section[provider_name]
             if isinstance(raw, dict):

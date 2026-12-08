@@ -25,13 +25,18 @@ Example:
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
+import mimetypes
 import os
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from claudetube.providers.base import Provider, Reasoner
+from claudetube.providers.base import Provider, Reasoner, VisionAnalyzer
 from claudetube.providers.capabilities import PROVIDER_INFO, ProviderInfo
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +57,7 @@ def _get_schema_json(schema: type) -> str:
     return str(schema)
 
 
-class LitellmProvider(Provider, Reasoner):
+class LitellmProvider(Provider, Reasoner, VisionAnalyzer):
     """LiteLLM provider for generic reasoning across 100+ LLM providers.
 
     Uses LiteLLM's unified API to route requests to any supported backend.
@@ -99,6 +104,28 @@ class LitellmProvider(Provider, Reasoner):
     def _resolve_api_key(self) -> str | None:
         """Resolve API key from init arg or environment."""
         return self._api_key or os.environ.get("LITELLM_API_KEY")
+
+    async def analyze_images(
+        self,
+        images: list[Path],
+        prompt: str,
+        schema: type | None = None,
+        **kwargs,
+    ) -> str | dict:
+        """Send images to the configured model using LiteLLM's multimodal interface."""
+        content: list[dict] = [{"type": "text", "text": prompt}]
+        for path in images:
+            mime = mimetypes.guess_type(path.name)[0] or "image/jpeg"
+            data = base64.b64encode(path.read_bytes()).decode("ascii")
+            content.append(
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:{mime};base64,{data}"},
+                }
+            )
+        return await self.reason(
+            [{"role": "user", "content": content}], schema=schema, **kwargs
+        )
 
     async def reason(
         self,
@@ -147,10 +174,12 @@ class LitellmProvider(Provider, Reasoner):
             # Append to the last user message
             for i in range(len(api_messages) - 1, -1, -1):
                 if api_messages[i]["role"] == "user":
-                    api_messages[i] = {
-                        "role": "user",
-                        "content": api_messages[i]["content"] + schema_suffix,
-                    }
+                    original = api_messages[i]["content"]
+                    api_messages[i]["content"] = (
+                        [*original, {"type": "text", "text": schema_suffix}]
+                        if isinstance(original, list)
+                        else original + schema_suffix
+                    )
                     break
 
         api_kwargs: dict[str, Any] = {

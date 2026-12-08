@@ -4,12 +4,12 @@
 #
 # Place this file at:
 #   Project-level: .claudetube/config.yaml   (highest priority)
-#   User-level:    ~/.config/claudetube/config.yaml
+#   User-level:    ~/.claudetube/config.yaml
 #
 # Configuration priority (highest to lowest):
 #   1. Environment variables (CLAUDETUBE_CACHE_DIR, etc.)
 #   2. Project config (.claudetube/config.yaml)
-#   3. User config (~/.config/claudetube/config.yaml)
+#   3. User config (~/.claudetube/config.yaml)
 #   4. Built-in defaults
 #
 # Environment variable syntax:
@@ -188,16 +188,16 @@ providers:
   #
   # Capabilities and valid providers:
   #   transcription: whisper-local, openai, deepgram, assemblyai
-  #   vision:        claude-code, anthropic, openai, google, ollama
+  #   vision:        host, anthropic, openai, google, ollama
   #   video:         google (only Gemini supports native video input)
-  #   reasoning:     claude-code, anthropic, openai, google, ollama, litellm
+  #   reasoning:     host, anthropic, openai, google, ollama, litellm
   #   embedding:     voyage, local-embedder
 
   preferences:
     transcription: whisper-local    # Free, runs locally (default)
-    vision: claude-code             # Uses host Claude in Claude Code (free*)
+    vision: host             # Uses the current MCP client model
     video: google                   # Only Gemini supports native video
-    reasoning: claude-code          # Uses host Claude in Claude Code (free*)
+    reasoning: host          # Uses the current MCP client model
     embedding: voyage               # High-quality semantic embeddings
 
     # Cost preference: how to order fallback providers
@@ -212,13 +212,13 @@ providers:
   # If the preferred provider fails (rate limit, error, unavailable),
   # try these providers in order.
   #
-  # Note: claude-code is always available as ultimate fallback for
+  # Note: host is always available as ultimate fallback for
   # vision and reasoning (but NOT transcription - it can't process audio)
 
   fallbacks:
     transcription: [openai, whisper-local]
-    vision: [anthropic, openai, claude-code]
-    reasoning: [anthropic, openai, claude-code]
+    vision: [anthropic, openai, host]
+    reasoning: [anthropic, openai, host]
 
   # ┌──────────────────────────────────────────────────────────────────────────┐
   # │ PARALLEL FALLBACK (experimental)                                         │
@@ -245,11 +245,11 @@ providers:
 # google         |            |   ✓    |   ✓   |   ✓    |       | $
 # deepgram       |     ✓      |        |       |        |       | $
 # assemblyai     |     ✓      |        |       |        |       | $
-# claude-code    |            |   ✓    |       |   ✓    |       | Free*
+# host    |            |   ✓    |       |   ✓    |       | Free*
 # ollama         |            |   ✓    |       |   ✓    |       | Free
 # litellm        |            |   ✓    |       |   ✓    |       | Varies
 # voyage         |            |        |       |        |   ✓   | $
 # local-embedder |            |        |       |        |   ✓   | Free
 #
-# * claude-code is included with Claude Code subscription
+# * The host uses the client model’s existing billing arrangement.
 # ══════════════════════════════════════════════════════════════════════════════
