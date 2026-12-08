@@ -386,14 +386,13 @@ def search_scenes_by_text(
     Raises:
         ValueError: If no index exists.
     """
-    from claudetube.analysis.embeddings import _get_embedder, get_embedding_model
+    from claudetube.analysis.embeddings import embed_sync, get_embedding_model
 
     if model is None:
         model = get_embedding_model()
 
     # Embed the query using the provider pattern
-    embedder = _get_embedder(model)
-    embedding_list = embedder.embed_sync(query_text)
+    embedding_list = embed_sync(model, query_text)
     query_embedding = np.array(embedding_list, dtype=np.float32)
 
     return search_scenes(cache_dir, query_embedding, top_k)
@@ -423,21 +422,13 @@ def search_similar_cross_video(
     if vec_store is None or not vec_store.is_available():
         return []
 
+    from claudetube.utils.asyncio import run_sync
+
     try:
-        import asyncio
-
-        # Get query embedding
-        embedding = asyncio.get_event_loop().run_until_complete(
-            vec_store.get_embedding(query_text)
-        )
-    except RuntimeError:
-        try:
-            import asyncio
-
-            embedding = asyncio.run(vec_store.get_embedding(query_text))
-        except Exception:
-            logger.debug("Failed to get query embedding")
-            return []
+        embedding = run_sync(vec_store.get_embedding(query_text))
+    except Exception:
+        logger.debug("Failed to get query embedding", exc_info=True)
+        return []
 
     if embedding is None:
         return []

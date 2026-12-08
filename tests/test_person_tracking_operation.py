@@ -673,65 +673,27 @@ class TestTrackFromVisualTranscripts:
 class TestGetDefaultProviders:
     """Tests for _get_default_providers."""
 
-    def _make_provider_mock(self, available=True, has_video=False, has_vision=True):
-        mock = MagicMock()
-        mock.is_available.return_value = available
-        if has_video:
-            mock.analyze_video = AsyncMock()
-        if has_vision:
-            mock.analyze_images = AsyncMock()
-        return mock
-
-    def test_returns_google_for_video_and_vision(self):
-        mock_google = self._make_provider_mock(has_video=True, has_vision=True)
-
-        with patch(
-            "claudetube.providers.registry.get_provider",
-            return_value=mock_google,
-        ):
-            video, vision = _get_default_providers()
-            assert video is mock_google
-            assert vision is mock_google
-
-    def test_returns_none_when_unavailable(self):
-        mock_provider = self._make_provider_mock(available=False)
-
-        with patch(
-            "claudetube.providers.registry.get_provider",
-            return_value=mock_provider,
-        ):
-            video, vision = _get_default_providers()
-            assert video is None
-            assert vision is None
-
-    def test_handles_import_error(self):
-        with patch(
-            "claudetube.providers.registry.get_provider",
-            side_effect=ImportError("No module"),
-        ):
-            video, vision = _get_default_providers()
-            assert video is None
-            assert vision is None
-
-    def test_google_first_for_video_analyzer(self):
-        """Google is tried first for VideoAnalyzer capability."""
-        call_order = []
-
-        def mock_get_provider(name, **kwargs):
-            call_order.append(name)
-            mock = self._make_provider_mock(
-                has_video=(name == "google"),
-                has_vision=True,
+    def test_uses_independently_configured_video_and_vision(self):
+        with patch("claudetube.providers.router.ProviderRouter") as router_cls:
+            router = router_cls.return_value
+            assert _get_default_providers() == (
+                router.get_video_analyzer.return_value,
+                router.get_vision_analyzer_for_structured_output.return_value,
             )
-            return mock
 
-        with patch(
-            "claudetube.providers.registry.get_provider",
-            side_effect=mock_get_provider,
-        ):
-            video, vision = _get_default_providers()
-            assert call_order[0] == "google"
-            assert video is not None
+    def test_keeps_video_when_structured_vision_is_unavailable(self):
+        from claudetube.providers.capabilities import Capability
+        from claudetube.providers.router import NoProviderError
+
+        with patch("claudetube.providers.router.ProviderRouter") as router_cls:
+            router = router_cls.return_value
+            router.get_vision_analyzer_for_structured_output.side_effect = (
+                NoProviderError(Capability.VISION)
+            )
+            assert _get_default_providers() == (
+                router.get_video_analyzer.return_value,
+                None,
+            )
 
 
 # ---------------------------------------------------------------------------

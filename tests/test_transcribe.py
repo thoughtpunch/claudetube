@@ -485,3 +485,21 @@ class TestTranscribeVideo:
         transcriber.transcribe.assert_called_once()
         call_kwargs = transcriber.transcribe.call_args.kwargs
         assert call_kwargs.get("language") == "fr"
+
+
+async def test_configured_transcriber_runs_from_synchronous_processor(tmp_path):
+    from claudetube.providers.config import ProvidersConfig
+
+    provider = _make_transcriber(_make_result("custom-speech"))
+    config = ProvidersConfig(
+        transcription_provider="custom-speech", whisper_local_language="es"
+    )
+    with (
+        patch("claudetube.providers.config.get_providers_config", return_value=config),
+        patch("claudetube.operations.factory.get_factory") as factory,
+    ):
+        factory.return_value.get_transcriber.return_value = provider
+        result = transcribe_audio(tmp_path / "sample.wav")
+    provider.transcribe.assert_awaited_once_with(tmp_path / "sample.wav", language="es")
+    assert result["source"] == "custom-speech"
+    assert result["txt"] == "Hello world" and "00:00:01,500" in result["srt"]

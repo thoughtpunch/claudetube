@@ -74,9 +74,9 @@ class TestInfoAndCapabilities:
         provider = LitellmProvider()
         assert not provider.info.can(Capability.VIDEO)
 
-    def test_no_embed(self):
+    def test_can_embed(self):
         provider = LitellmProvider()
-        assert not provider.info.can(Capability.EMBED)
+        assert provider.info.can(Capability.EMBED)
 
     def test_supports_structured_output(self):
         provider = LitellmProvider()
@@ -402,3 +402,19 @@ class TestRegistryIntegration:
         clear_cache()
         provider = get_provider("litellm")
         assert isinstance(provider, LitellmProvider)
+
+
+async def test_embed_uses_configured_model_and_endpoint():
+    provider = LitellmProvider(
+        model="openai/Private/Emb", api_key="local", api_base="http://localhost/v1"
+    )
+    response = MagicMock(data=[{"embedding": [0.1, 0.2]}])
+    adapter = MagicMock(aembedding=AsyncMock(return_value=response))
+    with patch.dict("sys.modules", litellm=adapter):
+        assert await provider.embed("sample") == [0.1, 0.2]
+    adapter.aembedding.assert_awaited_once_with(
+        model="openai/Private/Emb",
+        input=["sample"],
+        api_key="local",
+        api_base="http://localhost/v1",
+    )

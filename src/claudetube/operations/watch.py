@@ -415,11 +415,10 @@ def _compute_goal_embedding(question: str):
     try:
         import numpy as np
 
-        from claudetube.analysis.embeddings import _get_embedder, get_embedding_model
+        from claudetube.analysis.embeddings import embed_sync, get_embedding_model
 
         model = get_embedding_model()
-        embedder = _get_embedder(model)
-        embedding_list = embedder.embed_sync(question)
+        embedding_list = embed_sync(model, question)
         return np.array(embedding_list, dtype=np.float32)
     except Exception as e:
         logger.debug(f"Could not compute goal embedding: {e}")

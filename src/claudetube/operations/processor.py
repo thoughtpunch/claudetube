@@ -21,8 +21,9 @@ from claudetube.operations.download import (
     fetch_metadata,
     fetch_subtitles,
 )
-from claudetube.operations.transcribe import transcribe_audio
+from claudetube.operations.transcribe import _map_provider_to_db, transcribe_audio
 from claudetube.parsing.utils import extract_url_context
+from claudetube.providers.config import get_providers_config
 from claudetube.tools.ffmpeg import FFmpegTool
 from claudetube.tools.ffprobe import FFprobeTool
 from claudetube.utils.formatting import format_duration
@@ -379,9 +380,11 @@ def process_video(
                 metadata=state.to_dict(),
             )
 
-    # STEP 4: Transcribe with whisper
+    transcript_source = state.transcript_source
+    # STEP 4: Transcribe with the selected audio provider
     if not srt_path.exists():
-        log_timed(f"Transcribing with faster-whisper ({whisper_model})...", t0)
+        preferred = get_providers_config().transcription_provider
+        log_timed(f"Transcribing audio (preferred provider: {preferred})...", t0)
 
         # Record transcribe pipeline step as running
         try:
@@ -394,14 +397,15 @@ def process_video(
                 video_id,
                 "transcribe",
                 "running",
-                provider="whisper",
-                model=whisper_model,
+                provider=preferred,
+                model=whisper_model if preferred == "whisper-local" else None,
             )
         except Exception:
             transcribe_step_id = None
 
         try:
             transcript = transcribe_audio(audio_path, model_size=whisper_model)
+            transcript_source = transcript.get("source", "whisper")
             txt_path.write_text(transcript["txt"])
             srt_path.write_text(transcript["srt"])
             log_timed("Transcription complete", t0)
@@ -418,10 +422,10 @@ def process_video(
 
                     sync_transcription(
                         video_uuid=video_uuid,
-                        provider="whisper",
+                        provider=_map_provider_to_db(transcript_source),
                         format_="txt",
                         file_path="audio.txt",
-                        model=whisper_model,
+                        model=whisper_model if transcript_source == "whisper" else None,
                         full_text=full_text,
                         word_count=word_count,
                         duration=state.duration,
@@ -470,8 +474,12 @@ def process_video(
 
     # Update state
     state.transcript_complete = srt_path.is_file()
-    state.transcript_source = "whisper" if state.transcript_complete else None
-    state.whisper_model = whisper_model if state.transcript_complete else None
+    state.transcript_source = (
+        (transcript_source or "whisper") if state.transcript_complete else None
+    )
+    state.whisper_model = (
+        whisper_model if state.transcript_source == "whisper" else None
+    )
     if frames:
         state.frames_count = len(frames)
         state.frame_interval = frame_interval
@@ -774,7 +782,8 @@ def process_local_video(
                 metadata=state.to_dict(),
             )
 
-        log_timed(f"Transcribing with faster-whisper ({whisper_model})...", t0)
+        preferred = get_providers_config().transcription_provider
+        log_timed(f"Transcribing audio (preferred provider: {preferred})...", t0)
 
         # Record transcribe pipeline step as running
         try:
@@ -787,17 +796,17 @@ def process_local_video(
                 video_id,
                 "transcribe",
                 "running",
-                provider="whisper",
-                model=whisper_model,
+                provider=preferred,
+                model=whisper_model if preferred == "whisper-local" else None,
             )
         except Exception:
             local_transcribe_step_id = None
 
         try:
             transcript = transcribe_audio(audio_path, model_size=whisper_model)
+            transcript_source = transcript.get("source", "whisper")
             txt_path.write_text(transcript["txt"])
             srt_path.write_text(transcript["srt"])
-            transcript_source = "whisper"
             log_timed("Transcription complete", t0)
 
             # Fire-and-forget: sync transcription to database
@@ -812,10 +821,10 @@ def process_local_video(
 
                     sync_transcription(
                         video_uuid=video_uuid,
-                        provider="whisper",
+                        provider=_map_provider_to_db(transcript_source),
                         format_="txt",
                         file_path="audio.txt",
-                        model=whisper_model,
+                        model=whisper_model if transcript_source == "whisper" else None,
                         full_text=full_text,
                         word_count=word_count,
                         duration=state.duration,

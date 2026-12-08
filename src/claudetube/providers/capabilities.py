@@ -310,7 +310,9 @@ PROVIDER_INFO: dict[str, ProviderInfo] = {
     ),
     "litellm": ProviderInfo(
         name="litellm",
-        capabilities=frozenset({Capability.REASON, Capability.VISION}),
+        capabilities=frozenset(
+            {Capability.REASON, Capability.VISION, Capability.EMBED}
+        ),
         supports_structured_output=True,  # Depends on underlying model
         supports_streaming=True,
         cost_tier=CostTier.MODERATE,

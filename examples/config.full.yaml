@@ -132,8 +132,7 @@ providers:
 
   google:
     api_key: ${GOOGLE_API_KEY}
-    model: gemini-3.8-flash         # Only provider with native VIDEO support
-                                    # Also: gemini-1.5-pro, gemini-1.5-flash
+    model: gemini-3.8-flash         # Native video, vision, and reasoning
 
   deepgram:
     api_key: ${DEEPGRAM_API_KEY}
@@ -186,12 +185,12 @@ providers:
   # Which provider to use by default for each capability.
   # You can use provider names or aliases (e.g., "gemini" for "google").
   #
-  # Capabilities and valid providers:
+  # Built-in examples. Installed adapters may also provide these capabilities.
   #   transcription: whisper-local, openai, deepgram, assemblyai
-  #   vision:        host, anthropic, openai, google, ollama
-  #   video:         google (only Gemini supports native video input)
+  #   vision:        host, anthropic, openai, google, ollama, litellm
+  #   video:         google or a native-video adapter
   #   reasoning:     host, anthropic, openai, google, ollama, litellm
-  #   embedding:     voyage, local-embedder
+  #   embedding:     voyage, local-embedder, litellm
 
   preferences:
     transcription: whisper-local    # Free, runs locally (default)

@@ -105,6 +105,21 @@ class LitellmProvider(Provider, Reasoner, VisionAnalyzer):
         """Resolve API key from init arg or environment."""
         return self._api_key or os.environ.get("LITELLM_API_KEY")
 
+    async def embed(
+        self, text: str, images: list[Path] | None = None, **kwargs
+    ) -> list[float]:
+        """Embed scene or query text using the selected LiteLLM embedding deployment."""
+        import litellm
+
+        response = await litellm.aembedding(
+            model=kwargs.pop("model", self._model),
+            input=[text],
+            api_key=self._resolve_api_key(),
+            api_base=self._api_base,
+            **kwargs,
+        )
+        return list(response.data[0]["embedding"])
+
     async def analyze_images(
         self,
         images: list[Path],

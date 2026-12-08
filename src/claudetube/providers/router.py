@@ -402,14 +402,14 @@ class ProviderRouter:
             Capability.VISION,
             "No vision provider with structured output support is available. "
             "Operations like entity extraction and visual transcripts require "
-            "a provider that can return JSON (anthropic, openai, or google). "
+            "a vision provider that can return structured JSON. "
             "Configure one in .claudetube/config.yaml or set the API key.",
         )
 
     def get_video_analyzer(self) -> VideoAnalyzer | None:
         """Get a VideoAnalyzer provider if available.
 
-        Video analysis is only supported by Gemini (Google). This method
+        Native video support depends on the selected provider. This method
         returns None if no video provider is configured or available,
         rather than raising an error.
 
@@ -425,9 +425,7 @@ class ProviderRouter:
 
         video_name = self._config.video_provider
         if video_name is None:
-            logger.info(
-                "No video provider configured (only Gemini supports native video)"
-            )
+            logger.info("No native video provider configured")
             return None
 
         provider = self._try_load_provider(video_name)
@@ -834,7 +832,7 @@ class ProviderRouter:
             if provider is not None and provider.info.can(capability):
                 result.append((name, provider))
 
-        # 3. Claude-code ultimate fallback for VISION/REASON
+        # 3. Host fallback for VISION/REASON
         if capability in _HOST_CAPABILITIES and tried.isdisjoint(
             {"host", "claude-code"}
         ):

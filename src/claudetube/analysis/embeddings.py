@@ -61,18 +61,20 @@ class SceneEmbedding:
 
 
 def get_embedding_model() -> str:
-    """Get the configured embedding model from environment.
+    """Select a configured embedding provider or a legacy environment override."""
+    from claudetube.providers.config import get_providers_config
+    from claudetube.providers.registry import get_canonical_name, is_model_reference
 
-    Returns:
-        "voyage" or "local" based on CLAUDETUBE_EMBEDDING_MODEL env var.
-    """
-    model = os.environ.get(
-        "CLAUDETUBE_EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL
-    ).lower()
-    if model not in ("voyage", "local"):
-        logger.warning(f"Unknown embedding model '{model}', falling back to 'voyage'")
-        return DEFAULT_EMBEDDING_MODEL
-    return model
+    configured = get_providers_config().embedding_provider
+    name = os.environ.get("CLAUDETUBE_EMBEDDING_MODEL", "").strip()
+    if not name:
+        return configured
+    try:
+        get_canonical_name(name)
+    except ValueError:
+        logger.warning("Unknown embedding provider %r, using %r", name, configured)
+        return configured
+    return name if is_model_reference(name) else name.lower()
 
 
 def _get_embedder(model: str):
@@ -90,6 +92,20 @@ def _get_embedder(model: str):
     from claudetube.providers import get_provider
 
     return get_provider(model)
+
+
+def embed_sync(model: str, text: str, images: list[Path] | None = None):
+    """Use the synchronous fast path or the standard asynchronous Embedder protocol."""
+    from claudetube.utils.asyncio import run_sync
+
+    provider = _get_embedder(model)
+    if hasattr(provider, "embed_sync"):
+        return (
+            provider.embed_sync(text, images=images)
+            if images is not None
+            else provider.embed_sync(text)
+        )
+    return run_sync(provider.embed(text, images=images))
 
 
 def _build_scene_text(
@@ -191,8 +207,7 @@ def embed_scene(
         ]
 
     # Get provider and generate embedding
-    provider = _get_embedder(model)
-    embedding_list = provider.embed_sync(scene_text, images=image_paths)
+    embedding_list = embed_sync(model, scene_text, images=image_paths)
     embedding = np.array(embedding_list, dtype=np.float32)
 
     return SceneEmbedding(
@@ -223,7 +238,11 @@ def embed_scenes(
         model = get_embedding_model()
 
     # Check for cached embeddings
-    cached = load_embeddings(cache_dir)
+    cached = (
+        [e for e in (load_embeddings(cache_dir) or []) if e.model == model]
+        if skip_cached
+        else []
+    )
     cached_ids = set()
     if cached and skip_cached:
         cached_ids = {e.scene_id for e in cached}
@@ -401,5 +420,8 @@ def get_embedding_dim(model: str | None = None) -> int:
 
     if model == "voyage":
         return VOYAGE_EMBEDDING_DIM
-    else:
+    if model in {"local", "local-embedder"}:
         return LOCAL_COMBINED_DIM
+    raise ValueError(
+        f"The embedding dimension of {model!r} is determined from its output"
+    )

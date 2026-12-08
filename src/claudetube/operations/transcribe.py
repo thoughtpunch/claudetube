@@ -61,7 +61,7 @@ def transcribe_audio(
     audio_path: Path,
     model_size: str = "tiny",
 ) -> dict:
-    """Transcribe audio file with Whisper.
+    """Transcribe using the configured provider, defaulting to local Whisper.
 
     Args:
         audio_path: Path to audio file
@@ -73,8 +73,28 @@ def transcribe_audio(
     Raises:
         TranscriptionError: If transcription fails
     """
-    tool = WhisperTool(model_size=model_size)
-    return tool.transcribe(audio_path)
+    from claudetube.providers.config import get_providers_config
+    from claudetube.providers.registry import _resolve_name
+
+    config = get_providers_config()
+    if _resolve_name(config.transcription_provider) == "whisper-local":
+        return WhisperTool(model_size=model_size).transcribe(audio_path)
+
+    from claudetube.operations.factory import get_factory
+    from claudetube.utils.asyncio import run_sync
+
+    transcriber = get_factory().get_transcriber(model_size=model_size)
+    if transcriber is None:
+        raise RuntimeError("No configured transcription provider is available")
+    result = run_sync(
+        transcriber.transcribe(audio_path, language=config.whisper_local_language)
+    )
+    source = result.provider or config.transcription_provider
+    return {
+        "txt": result.text,
+        "srt": result.to_srt(),
+        "source": "whisper" if _resolve_name(source) == "whisper-local" else source,
+    }
 
 
 class TranscribeOperation:

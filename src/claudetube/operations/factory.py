@@ -29,7 +29,7 @@ from claudetube.providers.base import (
 )
 from claudetube.providers.capabilities import PROVIDER_INFO, Capability
 from claudetube.providers.config import ProvidersConfig, get_providers_config
-from claudetube.providers.registry import get_provider
+from claudetube.providers.registry import get_canonical_name, get_provider
 
 if TYPE_CHECKING:
     from claudetube.providers.base import Provider
@@ -98,7 +98,17 @@ class OperationFactory:
                 continue
 
             try:
-                provider = self._get_or_create_provider(name, **kwargs)
+                options = kwargs
+                if (
+                    "model_size" in kwargs
+                    and get_canonical_name(name) != "whisper-local"
+                ):
+                    options = {
+                        key: value
+                        for key, value in kwargs.items()
+                        if key != "model_size"
+                    }
+                provider = self._get_or_create_provider(name, **options)
             except (ImportError, ValueError, TypeError) as e:
                 logger.debug("Skipping '%s' for %s: %s", name, capability.name, e)
                 continue

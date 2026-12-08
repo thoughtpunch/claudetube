@@ -684,36 +684,15 @@ def _get_video_path(cache_dir: Path) -> Path | None:
 
 
 def _get_default_providers() -> tuple[VideoAnalyzer | None, VisionAnalyzer | None]:
-    """Get default video and vision providers for person tracking.
+    """Use the user's video and structured vision providers for person tracking."""
+    from claudetube.providers.router import NoProviderError, ProviderRouter
 
-    Tries google first (for VideoAnalyzer support), then anthropic, then claude-code.
-
-    Returns:
-        Tuple of (video_analyzer, vision_analyzer) - either may be None.
-    """
-    from claudetube.providers import get_provider
-    from claudetube.providers.base import VideoAnalyzer as VideoAnalyzerProtocol
-    from claudetube.providers.base import VisionAnalyzer as VisionAnalyzerProtocol
-
-    video: VideoAnalyzer | None = None
-    vision: VisionAnalyzer | None = None
-
-    for provider_name in ("google", "anthropic", "claude-code"):
-        try:
-            provider = get_provider(provider_name)
-            if not provider.is_available():
-                continue
-
-            if video is None and isinstance(provider, VideoAnalyzerProtocol):
-                video = provider
-            if vision is None and isinstance(provider, VisionAnalyzerProtocol):
-                vision = provider
-
-            if video is not None and vision is not None:
-                break
-        except (ImportError, ValueError):
-            continue
-
+    router = ProviderRouter()
+    video = router.get_video_analyzer()
+    try:
+        vision = router.get_vision_analyzer_for_structured_output()
+    except NoProviderError:
+        vision = None
     return video, vision
 
 

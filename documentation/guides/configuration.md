@@ -215,7 +215,7 @@ If you previously used bare env vars, they still work as fallbacks:
 | assemblyai     |     ✓      |        |       |        |       | $     |
 | host           |            |   ✓    |       |   ✓    |       | Free* |
 | ollama         |            |   ✓    |       |   ✓    |       | Free  |
-| litellm        |     ✓      |   ✓    |       |   ✓    |   ✓   | Varies|
+| litellm        |            |   ✓    |       |   ✓    |   ✓   | Varies|
 | voyage         |            |        |       |        |   ✓   | $     |
 | local-embedder |            |        |       |        |   ✓   | Free  |
 
