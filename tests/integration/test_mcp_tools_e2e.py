@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
 
@@ -387,6 +388,16 @@ class TestVisionProvider:
 
         if "error" in result:
             pytest.skip(f"Entity extraction failed: {result['error']}")
+
+        if result.get("requires_host_analysis"):
+            assert result["scene_id"] == 0
+            assert json.loads(result["schema"])["properties"]
+            if result["requires_vision_analysis"]:
+                assert result["prompt"] and result["images"]
+                assert all(Path(image).is_file() for image in result["images"])
+            else:
+                assert any(message.get("content") for message in result["messages"])
+            return
 
         assert result.get("extracted", 0) > 0, "No scenes extracted"
         results = result.get("results", [])
