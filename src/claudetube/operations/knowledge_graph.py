@@ -187,12 +187,15 @@ def create_video_symlinks(
 
     symlinks = {}
 
+    from claudetube.cache.manager import CacheManager
+
+    cache = CacheManager(cache_base)
     for video in videos:
         video_id = video.get("video_id")
         if not video_id:
             continue
 
-        video_cache = cache_base / video_id
+        video_cache = cache.get_cache_dir(video_id)
         symlink_path = playlist_videos_dir / video_id
 
         if video_cache.exists():

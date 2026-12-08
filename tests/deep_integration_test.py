@@ -88,6 +88,7 @@ class RunContext:
         self.providers_all: list[str] = []
         self.factory = None
         self.has_vision = False
+        self.has_structured_reasoner = False
         self.has_reasoner = False
         self.has_embedder = False
         self.has_transcriber = False
@@ -181,8 +182,10 @@ def phase0_setup(ctx: RunContext) -> list[dict]:
             r.skip("--skip-providers")
             return
         from claudetube.operations.factory import get_factory
+        from claudetube.providers.router import NoProviderError, ProviderRouter
 
         c.factory = get_factory()
+        router = ProviderRouter()
 
         # Probe capabilities
         try:
@@ -190,8 +193,10 @@ def phase0_setup(ctx: RunContext) -> list[dict]:
         except Exception:
             c.has_transcriber = False
         try:
-            c.has_vision = c.factory.get_vision_analyzer() is not None
-        except Exception:
+            c.has_vision = (
+                router.get_vision_analyzer_for_structured_output() is not None
+            )
+        except NoProviderError:
             c.has_vision = False
         try:
             c.has_video_analyzer = c.factory.get_video_analyzer() is not None
@@ -202,6 +207,12 @@ def phase0_setup(ctx: RunContext) -> list[dict]:
         except Exception:
             c.has_reasoner = False
 
+        try:
+            c.has_structured_reasoner = (
+                router.get_reasoner_for_structured_output() is not None
+            )
+        except NoProviderError:
+            c.has_structured_reasoner = False
         caps = []
         if c.has_transcriber:
             caps.append("transcription")
@@ -511,6 +522,8 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         from claudetube.operations.visual_transcript import generate_visual_transcript
 
         result = generate_visual_transcript(video_id, output_base=CACHE_DIR)
+        assert not result.get("errors"), result
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2g_visual_transcript"] = run_step(
@@ -519,12 +532,18 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
 
     # 2h: Entity Extraction (requires vision/reasoner)
     def step_entities_extract(r: StepResult, c: RunContext):
-        if c.skip_providers or (not c.has_vision and not c.has_reasoner):
+        if c.skip_providers or (
+            not c.has_vision
+            and not c.has_structured_reasoner
+            and not c.has_video_analyzer
+        ):
             r.skip("no vision/reasoner provider")
             return
         from claudetube.operations.entity_extraction import extract_entities_for_video
 
         result = extract_entities_for_video(video_id, output_base=CACHE_DIR)
+        assert not result.get("errors"), result
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2h_extract_entities"] = run_step(
@@ -532,12 +551,17 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
     ).to_dict()
 
     def step_entities_get(r: StepResult, c: RunContext):
-        if c.skip_providers or (not c.has_vision and not c.has_reasoner):
+        if c.skip_providers or (
+            not c.has_vision
+            and not c.has_structured_reasoner
+            and not c.has_video_analyzer
+        ):
             r.skip("no vision/reasoner provider")
             return
         from claudetube.operations.entity_extraction import get_extracted_entities
 
         result = get_extracted_entities(video_id, output_base=CACHE_DIR)
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2h_get_entities"] = run_step(
@@ -549,6 +573,12 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         from claudetube.operations.person_tracking import track_people
 
         result = track_people(video_id, output_base=CACHE_DIR)
+        if result.get("analysis_complete") is False and not (
+            c.has_vision or c.has_video_analyzer
+        ):
+            r.skip("no structured vision provider or cached people evidence")
+            return
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2i_person_tracking"] = run_step(
@@ -606,7 +636,7 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         if embeddings:
             r.ok(f"{len(embeddings)} embeddings, dim={len(embeddings[0].embedding)}")
         else:
-            r.ok("0 embeddings (embedder may not be available)")
+            r.skip("no embedding provider or embedded scenes")
 
     video_data["steps"]["2k_embeddings"] = run_step(
         ctx, "2k: embed_scenes", step_embeddings
@@ -617,6 +647,7 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         from claudetube.operations.change_detection import detect_scene_changes
 
         result = detect_scene_changes(video_id, output_base=CACHE_DIR)
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2l_detect_changes"] = run_step(
@@ -627,6 +658,7 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         from claudetube.operations.change_detection import get_scene_changes
 
         result = get_scene_changes(video_id, output_base=CACHE_DIR)
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2l_get_changes"] = run_step(
@@ -641,6 +673,7 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         assert "sections" in result or "error" not in result, (
             f"Unexpected result: {result}"
         )
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2m_detect_narrative"] = run_step(
@@ -651,6 +684,7 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         from claudetube.operations.narrative_structure import get_narrative_structure
 
         result = get_narrative_structure(video_id, output_base=CACHE_DIR)
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2m_get_narrative"] = run_step(
@@ -691,6 +725,7 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
             max_iterations=5,
             output_base=CACHE_DIR,
         )
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2o_watch_video"] = run_step(
@@ -702,6 +737,7 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         from claudetube.operations.audio_description import compile_scene_descriptions
 
         result = compile_scene_descriptions(video_id, output_base=CACHE_DIR)
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2p_compile_descriptions"] = run_step(
@@ -712,6 +748,7 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         from claudetube.operations.audio_description import get_scene_descriptions
 
         result = get_scene_descriptions(video_id, output_base=CACHE_DIR)
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2p_get_descriptions"] = run_step(
@@ -737,6 +774,7 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         result = record_qa_interaction(
             video_id, cache_dir, "What is this about?", "Linear algebra concepts"
         )
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2q_record_qa"] = run_step(
@@ -757,6 +795,7 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         from claudetube.cache.enrichment import get_scene_context
 
         result = get_scene_context(video_id, cache_dir, scene_id=0)
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2q_scene_context"] = run_step(
@@ -779,6 +818,7 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
 
         graph_dir = CACHE_DIR / "_knowledge_graph"
         result = index_video_to_graph(video_id, cache_dir, graph_dir=graph_dir)
+        assert "error" not in result, result
         r.ok(f"keys={list(result.keys())[:5]}")
 
     video_data["steps"]["2r_kg_index"] = run_step(

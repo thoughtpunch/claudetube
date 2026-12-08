@@ -24,6 +24,7 @@ from claudetube.analysis.comprehension import verify_comprehension
 from claudetube.analysis.search import format_timestamp
 from claudetube.analysis.watcher import ActiveVideoWatcher
 from claudetube.cache.enrichment import record_qa_interaction, search_cached_qa
+from claudetube.cache.manager import CacheManager
 from claudetube.cache.scenes import has_scenes, load_scenes_data
 from claudetube.cache.storage import load_state
 from claudetube.config.loader import get_cache_dir
@@ -238,7 +239,7 @@ def watch_video(
     """
     video_id = extract_video_id(video_id_or_url)
     base = output_base or get_cache_dir()
-    cache_dir = base / video_id
+    cache_dir = CacheManager(base).get_cache_dir(video_id)
 
     if not cache_dir.exists():
         return {

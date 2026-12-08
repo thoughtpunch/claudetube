@@ -12,11 +12,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from claudetube.config.loader import get_cache_dir
 from claudetube.models.state import VideoState
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+def _video_cache_dir(video_id: str, cache_base: Path | None) -> Path:
+    from claudetube.cache.manager import CacheManager
+
+    return CacheManager(cache_base).get_cache_dir(video_id)
 
 
 @dataclass
@@ -106,8 +111,7 @@ class VideoFile:
         cache_base: Path | None = None,
     ) -> VideoFile:
         """Create a VideoFile for a URL-sourced video."""
-        cache_base = cache_base or get_cache_dir()
-        cache_dir = cache_base / video_id
+        cache_dir = _video_cache_dir(video_id, cache_base)
         return cls(
             video_id=video_id,
             cache_dir=cache_dir,
@@ -122,8 +126,7 @@ class VideoFile:
         cache_base: Path | None = None,
     ) -> VideoFile:
         """Create a VideoFile for a user-provided local file."""
-        cache_base = cache_base or get_cache_dir()
-        cache_dir = cache_base / video_id
+        cache_dir = _video_cache_dir(video_id, cache_base)
         return cls(
             video_id=video_id,
             cache_dir=cache_dir,
@@ -142,8 +145,7 @@ class VideoFile:
         """
         import json
 
-        cache_base = cache_base or get_cache_dir()
-        cache_dir = cache_base / video_id
+        cache_dir = _video_cache_dir(video_id, cache_base)
         state_file = cache_dir / "state.json"
 
         if not state_file.exists():

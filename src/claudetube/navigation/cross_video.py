@@ -186,12 +186,15 @@ def build_chapter_index(
     all_chapters = []
     videos = playlist.get("videos", [])
 
+    from claudetube.cache.manager import CacheManager
+
+    cache = CacheManager(cache_base)
     for video in videos:
         video_id = video.get("video_id")
         if not video_id:
             continue
 
-        video_cache = cache_base / video_id
+        video_cache = cache.get_cache_dir(video_id)
         state_file = video_cache / "state.json"
 
         if not state_file.exists():
@@ -491,8 +494,11 @@ def _search_playlist_memory(
 
     results: list[tuple[float, PlaylistSearchResult]] = []
 
+    from claudetube.cache.manager import CacheManager
+
+    cache = CacheManager(cache_base)
     for video_id in video_ids:
-        video_cache = cache_base / video_id
+        video_cache = cache.get_cache_dir(video_id)
         scenes_data = load_scenes_data(video_cache)
 
         if not scenes_data or not scenes_data.scenes:
