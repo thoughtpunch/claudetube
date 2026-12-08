@@ -1022,7 +1022,11 @@ class YtDlpTool(VideoTool):
                 # Format: [pot] PO Token Providers: bgutil:http-1.2.2 (...), ...
                 after = line.split("PO Token Providers:", 1)[1].strip()
                 if after and after.lower() != "none":
-                    providers = [p.strip() for p in after.split(",") if p.strip()]
+                    providers = [
+                        p.strip()
+                        for p in re.split(r",\s*(?![^()]*\))", after)
+                        if p.strip()
+                    ]
                 break
         return providers
 

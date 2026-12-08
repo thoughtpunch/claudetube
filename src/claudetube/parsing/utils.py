@@ -19,6 +19,8 @@ def extract_video_id(url: str) -> str:
     Returns:
         Extracted video ID
     """
+    if is_local_file(url):
+        return LocalFile.parse(url).video_id
     try:
         return VideoURL.parse(url).video_id
     except Exception:

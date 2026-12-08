@@ -131,16 +131,9 @@ def has_vector_index(cache_dir: Path) -> bool:
         if video is None:
             return False
 
-        # Check if there are embeddings for this video in vectors DB
-        cursor = vec_db.execute(
-            """
-            SELECT COUNT(*) as cnt FROM vec_metadata
-            WHERE video_id = ?
-            """,
-            (video["id"],),
-        )
-        row = cursor.fetchone()
-        return row["cnt"] > 0 if row else False
+        from claudetube.db.vec import VecStore
+
+        return VecStore(vec_db).count_video_embeddings(video["id"]) > 0
     except Exception:
         logger.debug("Error checking vector index", exc_info=True)
         return False
@@ -226,16 +219,16 @@ def build_scene_index(
 
             # Store embedding directly without re-computing
             try:
-                _store_embedding_direct(
-                    vec_db=vec_db,
-                    vec_store=vec_store,
-                    video_uuid=video_uuid,
-                    scene_id=scene_id,
-                    embedding=emb.embedding.tolist(),
-                    start_time=start_time,
-                    end_time=end_time,
+                stored = vec_store.store_embedding(
+                    video_uuid,
+                    scene_id,
+                    "scene_transcript",
+                    emb.embedding.tolist(),
+                    start_time,
+                    end_time,
                 )
-                indexed_count += 1
+                if stored is not None:
+                    indexed_count += 1
             except Exception as e:
                 logger.warning(
                     "Failed to store embedding for scene %d: %s", scene_id, e
@@ -249,86 +242,6 @@ def build_scene_index(
     except Exception as e:
         logger.warning("Failed to build vector index: %s", e)
         return 0
-
-
-def _store_embedding_direct(
-    vec_db,
-    vec_store,
-    video_uuid: str,
-    scene_id: int,
-    embedding: list[float],
-    start_time: float | None = None,
-    end_time: float | None = None,
-) -> str | None:
-    """Store a pre-computed embedding directly.
-
-    Args:
-        vec_db: Vectors database connection.
-        vec_store: VecStore instance.
-        video_uuid: Video UUID.
-        scene_id: Scene ID.
-        embedding: Pre-computed embedding vector.
-        start_time: Optional start timestamp.
-        end_time: Optional end timestamp.
-
-    Returns:
-        UUID of the vec_metadata row, or None if failed.
-    """
-    import struct
-    import uuid
-
-    metadata_id = str(uuid.uuid4())
-    source = "scene_transcript"
-
-    try:
-        # Delete existing entry if present (for rebuilds)
-        vec_db.execute(
-            """
-            DELETE FROM vec_metadata
-            WHERE video_id = ? AND scene_id = ? AND source = ?
-            """,
-            (video_uuid, scene_id, source),
-        )
-
-        # Insert metadata
-        vec_db.execute(
-            """
-            INSERT INTO vec_metadata
-                (id, video_id, scene_id, start_time, end_time, source)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (metadata_id, video_uuid, scene_id, start_time, end_time, source),
-        )
-        vec_db.commit()
-
-        # Get the rowid
-        cursor = vec_db.execute(
-            "SELECT rowid FROM vec_metadata WHERE id = ?", (metadata_id,)
-        )
-        row = cursor.fetchone()
-        if row is None:
-            return None
-
-        rowid = row["rowid"]
-
-        # Serialize and store embedding
-        embedding_bytes = struct.pack(f"{len(embedding)}f", *embedding)
-
-        # Ensure vec_embeddings table exists
-        if not vec_store._ensure_vec_table():
-            logger.warning("Cannot create vec_embeddings table")
-            return metadata_id
-
-        vec_db.execute(
-            "INSERT OR REPLACE INTO vec_embeddings (rowid, embedding) VALUES (?, ?)",
-            (rowid, embedding_bytes),
-        )
-        vec_db.commit()
-
-        return metadata_id
-    except Exception as e:
-        logger.warning("Failed to store embedding: %s", e)
-        return None
 
 
 def load_scene_index(cache_dir: Path):
@@ -645,17 +558,9 @@ def get_index_stats(cache_dir: Path) -> dict | None:
 
         video_uuid = video["id"]
 
-        # Count embeddings for this video (from vectors db)
-        cursor = vec_db.execute(
-            """
-            SELECT COUNT(*) as cnt FROM vec_metadata
-            WHERE video_id = ?
-            """,
-            (video_uuid,),
-        )
-        row = cursor.fetchone()
-        count = row["cnt"] if row else 0
+        from claudetube.db.vec import VecStore
 
+        count = VecStore(vec_db).count_video_embeddings(video_uuid)
         if count == 0:
             return None
 

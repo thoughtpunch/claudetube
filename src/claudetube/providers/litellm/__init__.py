@@ -7,7 +7,7 @@ OpenAI-compatible interface.
 
 Example:
     >>> from claudetube.providers.registry import get_provider
-    >>> provider = get_provider("litellm", model="anthropic/claude-sonnet-4-20250514")
+    >>> provider = get_provider("litellm", model="anthropic/claude-sonnet-5-5")
     >>> result = await provider.reason(
     ...     [{"role": "user", "content": "Summarize this transcript..."}]
     ... )

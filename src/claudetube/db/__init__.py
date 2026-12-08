@@ -69,7 +69,12 @@ def get_database(db_path: str | Path | None = None) -> Database:
             return _db_instance
 
         if db_path is None:
+            from claudetube.config.loader import get_cache_dir
+
             db_path = _default_db_path()
+            cache_base = get_cache_dir(ensure_exists=False)
+        else:
+            cache_base = Path(db_path).parent
 
         # Check if database file exists before creating
         db_path = Path(db_path)
@@ -80,14 +85,14 @@ def get_database(db_path: str | Path | None = None) -> Database:
 
         # Auto-import from JSON cache on first creation
         if is_new_db:
-            _auto_import_from_cache(db, db_path)
+            _auto_import_from_cache(db, cache_base)
 
         _db_instance = db
         logger.info("Database initialized at %s", db_path)
         return db
 
 
-def _auto_import_from_cache(db: Database, db_path: Path) -> None:
+def _auto_import_from_cache(db: Database, cache_base: Path) -> None:
     """Auto-import existing JSON caches into the fresh database.
 
     Called only on first database creation to populate SQLite from
@@ -96,12 +101,9 @@ def _auto_import_from_cache(db: Database, db_path: Path) -> None:
 
     Args:
         db: Fresh Database instance.
-        db_path: Path to the database file (used to infer cache_base).
+        cache_base: Directory containing the existing video caches.
     """
     try:
-        # Infer cache_base from db_path (db is typically in cache dir)
-        cache_base = db_path.parent
-
         # Import from cache
         from claudetube.db.importer import auto_import
 

@@ -128,7 +128,7 @@ providers:
 
   anthropic:
     api_key: ${ANTHROPIC_API_KEY}
-    model: claude-sonnet-4-20250514       # or claude-3-haiku, claude-3-opus
+    model: claude-sonnet-5-5       # or claude-haiku-5-5, claude-opus-5-5
 
   google:
     api_key: ${GOOGLE_API_KEY}
@@ -152,7 +152,7 @@ providers:
 
   litellm:
     api_key: ${LITELLM_API_KEY}
-    model: anthropic/claude-sonnet-4-20250514  # Any model LiteLLM supports
+    model: anthropic/claude-sonnet-5-5  # Any model LiteLLM supports
     # LiteLLM: unified interface to 100+ LLM providers
     # See: https://docs.litellm.ai/docs/providers
 

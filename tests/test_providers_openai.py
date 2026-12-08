@@ -209,7 +209,14 @@ class TestTranscribe:
         audio.write_bytes(b"fake audio data")
 
         # Mock the Whisper API response
-        mock_segment = {"start": 0.0, "end": 2.5, "text": " Hello world."}
+        from pydantic import BaseModel
+
+        class Segment(BaseModel):
+            start: float
+            end: float
+            text: str
+
+        mock_segment = Segment(start=0.0, end=2.5, text=" Hello world.")
         mock_response = MagicMock()
         mock_response.text = "Hello world."
         mock_response.segments = [mock_segment]

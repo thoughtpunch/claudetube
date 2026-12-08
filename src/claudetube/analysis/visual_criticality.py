@@ -216,7 +216,7 @@ async def assess_visual_criticality(
         data = result if isinstance(result, dict) else json.loads(result)
 
         return VisualAssessment(
-            score=data.get("visual_criticality", 5),
+            score=data["visual_criticality"],
             confidence=data.get("confidence", "medium"),
             reasoning=data.get("reasoning", ""),
             likely_elements=data.get("likely_visual_elements", []),

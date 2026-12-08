@@ -7,7 +7,7 @@ VideoAnalyzer.analyze_video(), and Reasoner.reason() via the ``schema``
 parameter. Providers convert them to their native format:
 
 - OpenAI: ``response_format`` with ``json_schema``
-- Anthropic: ``tool_choice`` + tool definition
+- Anthropic: native Pydantic output format
 - Google/Gemini: ``response_schema``
 
 All schemas are defined here once and shared across all providers, ensuring

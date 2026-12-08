@@ -15,12 +15,13 @@ import logging
 import sys
 from pathlib import Path
 
+from claudetube.config import get_cache_dir
 from claudetube.operations.processor import process_video
 
 
 def _cmd_process(args):
     """Handle the default process-video command."""
-    output_base = args.output or (Path.home() / ".claude" / "video_cache")
+    output_base = args.output or get_cache_dir()
 
     result = process_video(
         args.url,
@@ -38,7 +39,8 @@ def _cmd_process(args):
         if result.frames:
             print(f"Frames: {len(result.frames)}")
     else:
-        print(f"ERROR: {result.error}")
+        print(f"ERROR: {result.error}", file=sys.stderr)
+        sys.exit(1)
 
 
 def _cmd_validate_config(args):
@@ -123,7 +125,7 @@ def _cmd_extract_entities(args):
     from claudetube.parsing.utils import extract_video_id
 
     video_id = extract_video_id(args.video_id)
-    output_base = args.output or (Path.home() / ".claude" / "video_cache")
+    output_base = args.output or get_cache_dir()
 
     vision_analyzer = None
     reasoner = None
@@ -177,6 +179,8 @@ Examples:
     )
 
     subparsers = parser.add_subparsers(dest="command")
+
+    subparsers.add_parser("mcp", help="Run the MCP server over stdio")
 
     # validate-config subcommand
     vc_parser = subparsers.add_parser(
@@ -238,6 +242,10 @@ Examples:
         _cmd_validate_config(args)
     elif args.command == "extract-entities":
         _cmd_extract_entities(args)
+    elif args.command == "mcp":
+        from claudetube.mcp_server import main as run_mcp
+
+        run_mcp()
     elif args.command == "process":
         _cmd_process(args)
     else:

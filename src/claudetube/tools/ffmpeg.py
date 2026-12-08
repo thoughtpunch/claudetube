@@ -5,6 +5,7 @@ FFmpeg tool wrapper for frame extraction.
 from __future__ import annotations
 
 import logging
+import math
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -235,6 +236,15 @@ class FFmpegTool(VideoTool):
         Returns:
             List of extracted frame paths
         """
+        if (
+            not all(math.isfinite(v) for v in (start_time, duration, interval))
+            or start_time < 0
+            or duration <= 0
+            or interval <= 0
+        ):
+            raise ValueError(
+                "Frame extraction requires a nonnegative start and positive, finite duration and interval"
+            )
         output_dir.mkdir(parents=True, exist_ok=True)
         frames = []
         current = start_time
@@ -242,6 +252,8 @@ class FFmpegTool(VideoTool):
 
         while current < end_time:
             ts_str = f"{int(current // 60):02d}-{int(current % 60):02d}"
+            if current % 1:
+                ts_str += f"{current % 1:.6f}"[1:].rstrip("0")
             output = output_dir / f"{prefix}_{ts_str}.jpg"
 
             frame = self.extract_frame(

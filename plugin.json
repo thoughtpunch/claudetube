@@ -6,8 +6,8 @@
   "description": "Process and analyze YouTube videos with transcripts, frame extraction, scene detection, and intelligent video Q&A. Supports 1500+ video sites via yt-dlp.",
   "author": "Daniel Barrett",
   "license": "MIT",
-  "repository": "https://github.com/dmarx/claudetube",
-  "homepage": "https://github.com/dmarx/claudetube",
+  "repository": "https://github.com/thoughtpunch/claudetube",
+  "homepage": "https://github.com/thoughtpunch/claudetube",
   "keywords": [
     "youtube",
     "video",
@@ -18,8 +18,7 @@
     "ai"
   ],
   "capabilities": {
-    "mcp": true,
-    "skills": true
+    "mcp": true
   },
   "mcpServers": {
     "claudetube": {
@@ -28,9 +27,6 @@
       "args": [],
       "env": {}
     }
-  },
-  "skills": {
-    "directory": "commands"
   },
   "requirements": {
     "python": ">=3.12,<3.15"

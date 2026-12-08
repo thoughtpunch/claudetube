@@ -1,3 +1,5 @@
+<!-- mcp-name: io.github.thoughtpunch/claudetube -->
+
 <p align="center">
   <img src="documentation/files/images/logo.png" alt="claudetube" width="500">
 </p>

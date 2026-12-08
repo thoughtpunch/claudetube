@@ -21,7 +21,6 @@ from claudetube.providers.anthropic.client import (
     AnthropicProvider,
     _detect_media_type,
     _load_image_base64,
-    _schema_to_tool,
 )
 from claudetube.providers.base import Reasoner, VisionAnalyzer
 from claudetube.providers.capabilities import Capability
@@ -72,34 +71,12 @@ class TestImageLoading:
             _load_image_base64(Path("/nonexistent/image.jpg"))
 
 
-class TestSchemaToTool:
-    """Tests for Pydantic schema to Anthropic tool conversion."""
-
-    def test_with_pydantic_model(self):
-        mock_schema = MagicMock()
-        mock_schema.model_json_schema.return_value = {
-            "type": "object",
-            "properties": {"name": {"type": "string"}},
-            "required": ["name"],
-        }
-
-        tool = _schema_to_tool(mock_schema)
-        assert tool["name"] == "structured_output"
-        assert tool["input_schema"]["type"] == "object"
-        assert "name" in tool["input_schema"]["properties"]
-
-    def test_without_pydantic(self):
-        tool = _schema_to_tool(dict)
-        assert tool["name"] == "structured_output"
-        assert tool["input_schema"] == {"type": "object"}
-
-
 class TestAnthropicProvider:
     """Tests for the AnthropicProvider class."""
 
     def test_instantiation_default(self):
         provider = AnthropicProvider()
-        assert provider._model == "claude-sonnet-4-20250514"
+        assert provider._model == "claude-sonnet-5-5"
         assert provider._max_tokens == 1024
         assert provider._client is None
 
@@ -171,8 +148,9 @@ class TestAnalyzeImages:
 
         mock_response = MagicMock()
         mock_text_block = MagicMock()
+        mock_text_block.type = "text"
         mock_text_block.text = "A person standing at a whiteboard"
-        mock_response.content = [mock_text_block]
+        mock_response.content = [MagicMock(type="thinking"), mock_text_block]
 
         mock_client = AsyncMock()
         mock_client.messages.create = AsyncMock(return_value=mock_response)
@@ -185,7 +163,7 @@ class TestAnalyzeImages:
         assert result == "A person standing at a whiteboard"
         mock_client.messages.create.assert_called_once()
         call_kwargs = mock_client.messages.create.call_args[1]
-        assert call_kwargs["model"] == "claude-sonnet-4-20250514"
+        assert call_kwargs["model"] == "claude-sonnet-5-5"
         # Should have image block + text block
         content = call_kwargs["messages"][0]["content"]
         assert len(content) == 2
@@ -202,6 +180,7 @@ class TestAnalyzeImages:
 
         mock_response = MagicMock()
         mock_text_block = MagicMock()
+        mock_text_block.type = "text"
         mock_text_block.text = "Three frames showing progression"
         mock_response.content = [mock_text_block]
 
@@ -234,38 +213,22 @@ class TestAnalyzeImages:
         img = tmp_path / "frame.jpg"
         img.write_bytes(b"fake jpeg")
 
-        mock_tool_block = MagicMock()
-        mock_tool_block.type = "tool_use"
-        mock_tool_block.input = {"description": "A whiteboard", "objects": ["marker"]}
+        from claudetube.providers.schemas import VisualDescription
 
-        mock_response = MagicMock()
-        mock_response.content = [mock_tool_block]
-
-        mock_client = AsyncMock()
-        mock_client.messages.create = AsyncMock(return_value=mock_response)
-
-        mock_schema = MagicMock()
-        mock_schema.model_json_schema.return_value = {
-            "type": "object",
-            "properties": {
-                "description": {"type": "string"},
-                "objects": {"type": "array", "items": {"type": "string"}},
-            },
-        }
-
+        description = VisualDescription(description="A whiteboard", objects=["marker"])
+        client = AsyncMock()
+        client.messages.parse.return_value = MagicMock(parsed_output=description)
         provider = AnthropicProvider()
-        provider._client = mock_client
+        provider._client = client
 
-        result = await provider.analyze_images([img], "Describe", schema=mock_schema)
+        result = await provider.analyze_images(
+            [img], "Describe", schema=VisualDescription
+        )
 
-        assert isinstance(result, dict)
         assert result["description"] == "A whiteboard"
-        # Verify tool_choice was set
-        call_kwargs = mock_client.messages.create.call_args[1]
-        assert call_kwargs["tool_choice"] == {
-            "type": "tool",
-            "name": "structured_output",
-        }
+        assert (
+            client.messages.parse.call_args.kwargs["output_format"] is VisualDescription
+        )
 
     @pytest.mark.asyncio
     async def test_model_override(self, tmp_path):
@@ -274,6 +237,7 @@ class TestAnalyzeImages:
 
         mock_response = MagicMock()
         mock_text_block = MagicMock()
+        mock_text_block.type = "text"
         mock_text_block.text = "result"
         mock_response.content = [mock_text_block]
 
@@ -298,6 +262,7 @@ class TestReason:
     async def test_simple_messages(self):
         mock_response = MagicMock()
         mock_text_block = MagicMock()
+        mock_text_block.type = "text"
         mock_text_block.text = "Python is a programming language."
         mock_response.content = [mock_text_block]
 
@@ -316,6 +281,7 @@ class TestReason:
     async def test_system_message_extracted(self):
         mock_response = MagicMock()
         mock_text_block = MagicMock()
+        mock_text_block.type = "text"
         mock_text_block.text = "response"
         mock_response.content = [mock_text_block]
 
@@ -341,6 +307,7 @@ class TestReason:
     async def test_no_system_message(self):
         mock_response = MagicMock()
         mock_text_block = MagicMock()
+        mock_text_block.type = "text"
         mock_text_block.text = "response"
         mock_response.content = [mock_text_block]
 
@@ -358,91 +325,34 @@ class TestReason:
 
     @pytest.mark.asyncio
     async def test_with_schema(self):
-        mock_tool_block = MagicMock()
-        mock_tool_block.type = "tool_use"
-        mock_tool_block.input = {"summary": "A tutorial video", "topics": ["Python"]}
+        from pydantic import BaseModel
 
-        mock_response = MagicMock()
-        mock_response.content = [mock_tool_block]
+        class Summary(BaseModel):
+            summary: str
 
-        mock_client = AsyncMock()
-        mock_client.messages.create = AsyncMock(return_value=mock_response)
-
-        mock_schema = MagicMock()
-        mock_schema.model_json_schema.return_value = {
-            "type": "object",
-            "properties": {
-                "summary": {"type": "string"},
-                "topics": {"type": "array", "items": {"type": "string"}},
-            },
-        }
-
+        client = AsyncMock()
+        client.messages.parse.return_value = MagicMock(
+            parsed_output=Summary(summary="A tutorial video")
+        )
         provider = AnthropicProvider()
-        provider._client = mock_client
+        provider._client = client
+        result = await provider.reason(
+            [{"role": "user", "content": "Summarize"}], schema=Summary
+        )
+        assert result == {"summary": "A tutorial video"}
+        assert client.messages.parse.call_args.kwargs["output_format"] is Summary
 
-        messages = [{"role": "user", "content": "Summarize this transcript"}]
-        result = await provider.reason(messages, schema=mock_schema)
+    async def test_incomplete_structured_response(self):
+        from claudetube.providers.schemas import VisualDescription
 
-        assert isinstance(result, dict)
-        assert result["summary"] == "A tutorial video"
-        call_kwargs = mock_client.messages.create.call_args[1]
-        assert "tools" in call_kwargs
-        assert call_kwargs["tool_choice"] == {
-            "type": "tool",
-            "name": "structured_output",
-        }
-
-
-class TestExtractToolResult:
-    """Tests for _extract_tool_result()."""
-
-    def test_extracts_from_tool_use_block(self):
-        mock_tool_block = MagicMock()
-        mock_tool_block.type = "tool_use"
-        mock_tool_block.input = {"key": "value"}
-
-        mock_response = MagicMock()
-        mock_response.content = [mock_tool_block]
-
-        result = AnthropicProvider._extract_tool_result(mock_response)
-        assert result == {"key": "value"}
-
-    def test_falls_back_to_json_text(self):
-        mock_text_block = MagicMock()
-        mock_text_block.type = "text"
-        mock_text_block.text = '{"key": "value"}'
-
-        mock_response = MagicMock()
-        mock_response.content = [mock_text_block]
-
-        result = AnthropicProvider._extract_tool_result(mock_response)
-        assert result == {"key": "value"}
-
-    def test_raises_on_no_structured_output(self):
-        mock_text_block = MagicMock()
-        mock_text_block.type = "text"
-        mock_text_block.text = "Just a regular response"
-
-        mock_response = MagicMock()
-        mock_response.content = [mock_text_block]
-
-        with pytest.raises(ValueError, match="No structured output"):
-            AnthropicProvider._extract_tool_result(mock_response)
-
-    def test_prefers_tool_use_over_text(self):
-        mock_text_block = MagicMock()
-        mock_text_block.type = "text"
-        mock_text_block.text = '{"wrong": true}'
-
-        mock_tool_block = MagicMock()
-        mock_tool_block.type = "tool_use"
-        mock_tool_block.input = {"correct": True}
-
-        mock_response = MagicMock()
-        mock_response.content = [mock_text_block, mock_tool_block]
-
-        result = AnthropicProvider._extract_tool_result(mock_response)
-        assert result == {"correct": True}
+        client = AsyncMock()
+        client.messages.parse.return_value = MagicMock(
+            parsed_output=None, stop_reason="max_tokens"
+        )
+        provider = AnthropicProvider()
+        provider._client = client
+        with pytest.raises(ValueError, match="max_tokens"):
+            await provider.reason([], schema=VisualDescription)
 
 
 class TestRegistryIntegration:

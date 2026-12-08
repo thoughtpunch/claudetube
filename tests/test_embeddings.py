@@ -287,6 +287,7 @@ class TestEmbedSceneLocal:
         not _has_sentence_transformers(),
         reason="sentence-transformers not installed",
     )
+    @pytest.mark.integration
     def test_embed_text_only(self, monkeypatch):
         """Should create embedding with text only."""
         from claudetube.analysis.embeddings import embed_scene

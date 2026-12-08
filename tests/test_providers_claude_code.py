@@ -39,9 +39,9 @@ class TestClaudeCodeProviderInfo:
         assert not provider.info.can(Capability.EMBED)
 
     def test_info_structured_output(self):
-        """ClaudeCodeProvider supports structured output via delegation to host."""
+        """Delegation cannot fulfill a request for an immediate structured response."""
         provider = ClaudeCodeProvider()
-        assert provider.info.supports_structured_output is True
+        assert provider.info.supports_structured_output is False
 
     def test_info_no_streaming(self):
         provider = ClaudeCodeProvider()

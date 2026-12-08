@@ -104,7 +104,7 @@ class OpenaiProvider(Provider, Transcriber, VisionAnalyzer, Reasoner):
         self._whisper_model = whisper_model
         self._api_key = api_key
         self._max_tokens = max_tokens
-        self._client = None
+        self._client: Any = None
 
     @property
     def info(self) -> ProviderInfo:
@@ -186,7 +186,8 @@ class OpenaiProvider(Provider, Transcriber, VisionAnalyzer, Reasoner):
                 response = await client.audio.transcriptions.create(**api_kwargs)
 
             # Parse segments with offset correction
-            for seg in response.segments or []:
+            for segment in response.segments or []:
+                seg = segment if isinstance(segment, dict) else segment.model_dump()
                 all_segments.append(
                     TranscriptionSegment(
                         start=seg["start"] + chunk.offset,

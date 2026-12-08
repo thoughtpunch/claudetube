@@ -62,7 +62,7 @@ class DeepgramProvider(Provider, Transcriber, StreamingTranscriber):
     ):
         self._model = model
         self._api_key = api_key
-        self._client = None
+        self._client: Any = None
 
     @property
     def info(self) -> ProviderInfo:

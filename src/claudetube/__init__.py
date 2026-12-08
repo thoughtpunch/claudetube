@@ -8,6 +8,8 @@ Process videos from 1,500+ sites for Claude Code:
 """
 
 # Core processing functions
+from importlib.metadata import version
+
 from claudetube.config.providers import (
     VIDEO_PROVIDERS,
     get_provider_count,
@@ -65,7 +67,7 @@ from claudetube.parsing.utils import (
     parse_input,
 )
 
-__version__ = "1.0.0rc1"
+__version__ = version("claudetube")
 
 __all__ = [
     # Core functions

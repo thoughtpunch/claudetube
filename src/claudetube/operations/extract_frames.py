@@ -29,6 +29,17 @@ QUALITY_WIDTHS: dict[str, int] = {
 }
 
 
+def _frame_timestamp(path: Path, fallback: float) -> float:
+    stamp = path.stem.rsplit("_", 1)[-1]
+    minutes, separator, seconds = stamp.partition("-")
+    if not separator and len(stamp) == 4:
+        minutes, seconds = stamp[:2], stamp[2:]
+    try:
+        return int(minutes) * 60 + float(seconds)
+    except ValueError:
+        return fallback
+
+
 def extract_frames(
     video_id_or_url: str,
     start_time: float,
@@ -73,6 +84,11 @@ def extract_frames(
     cache = CacheManager(output_base or get_cache_dir())
     video_id = extract_video_id(video_id_or_url)
     cache_dir = cache.get_cache_dir(video_id)
+    state = cache.get_state(video_id)
+    if state and state.source_type == "local":
+        return extract_frames_local(
+            video_id, start_time, duration, interval, quality, output_base, width=width
+        )
     drill_dir = cache_dir / f"drill_{quality}"
     drill_dir.mkdir(parents=True, exist_ok=True)
 
@@ -149,22 +165,7 @@ def extract_frames(
         video_uuid = get_video_uuid(video_id)
         if video_uuid:
             for frame_path in frames:
-                # Extract timestamp from filename (format: drill_MMSS.jpg)
-                try:
-                    name = frame_path.stem
-                    parts = name.split("_")
-                    if len(parts) >= 2:
-                        ts_part = parts[1]
-                        if len(ts_part) == 4:
-                            minutes = int(ts_part[:2])
-                            seconds = int(ts_part[2:])
-                            timestamp = minutes * 60 + seconds
-                        else:
-                            timestamp = start_time
-                    else:
-                        timestamp = start_time
-                except (ValueError, IndexError):
-                    timestamp = start_time
+                timestamp = _frame_timestamp(frame_path, start_time)
 
                 # Get relative path from cache_dir
                 relative_path = str(frame_path.relative_to(cache_dir))
@@ -229,6 +230,10 @@ def extract_hq_frames(
         return []
 
     state = json.loads(state_file.read_text())
+    if state.get("source_type") == "local":
+        return extract_hq_frames_local(
+            video_id, start_time, duration, interval, width, output_base
+        )
     url = state.get("url")
     if not url:
         log_timed("No URL in state.json", t0)
@@ -286,22 +291,7 @@ def extract_hq_frames(
         video_uuid = get_video_uuid(video_id)
         if video_uuid:
             for frame_path in frames:
-                # Extract timestamp from filename (format: hq_MMSS.jpg)
-                try:
-                    name = frame_path.stem
-                    parts = name.split("_")
-                    if len(parts) >= 2:
-                        ts_part = parts[1]
-                        if len(ts_part) == 4:
-                            minutes = int(ts_part[:2])
-                            seconds = int(ts_part[2:])
-                            timestamp = minutes * 60 + seconds
-                        else:
-                            timestamp = start_time
-                    else:
-                        timestamp = start_time
-                except (ValueError, IndexError):
-                    timestamp = start_time
+                timestamp = _frame_timestamp(frame_path, start_time)
 
                 # Get relative path from cache_dir
                 relative_path = str(frame_path.relative_to(cache_dir))
@@ -329,6 +319,8 @@ def extract_frames_local(
     interval: float = 1.0,
     quality: str = "lowest",
     output_base: Path | None = None,
+    *,
+    width: int | None = None,
 ) -> list[Path]:
     """Extract frames from a local video file (no download step).
 
@@ -360,7 +352,7 @@ def extract_frames_local(
             f"Invalid quality '{quality}'. Must be one of: {', '.join(QUALITY_LADDER)}"
         )
 
-    width = QUALITY_WIDTHS[quality]
+    width = width or QUALITY_WIDTHS[quality]
     jpeg_quality = QUALITY_TIERS[quality]["jpeg_q"]
 
     cache = CacheManager(output_base or get_cache_dir())
@@ -435,22 +427,7 @@ def extract_frames_local(
         video_uuid = get_video_uuid(video_id)
         if video_uuid:
             for frame_path in frames:
-                # Extract timestamp from filename (format: frame_MMSS.jpg)
-                try:
-                    name = frame_path.stem
-                    parts = name.split("_")
-                    if len(parts) >= 2:
-                        ts_part = parts[1]
-                        if len(ts_part) == 4:
-                            minutes = int(ts_part[:2])
-                            seconds = int(ts_part[2:])
-                            timestamp = minutes * 60 + seconds
-                        else:
-                            timestamp = start_time
-                    else:
-                        timestamp = start_time
-                except (ValueError, IndexError):
-                    timestamp = start_time
+                timestamp = _frame_timestamp(frame_path, start_time)
 
                 # Get relative path from cache_dir
                 relative_path = str(frame_path.relative_to(cache_dir))
@@ -557,22 +534,7 @@ def extract_hq_frames_local(
         video_uuid = get_video_uuid(video_id)
         if video_uuid:
             for frame_path in frames:
-                # Extract timestamp from filename (format: hq_MMSS.jpg)
-                try:
-                    name = frame_path.stem
-                    parts = name.split("_")
-                    if len(parts) >= 2:
-                        ts_part = parts[1]
-                        if len(ts_part) == 4:
-                            minutes = int(ts_part[:2])
-                            seconds = int(ts_part[2:])
-                            timestamp = minutes * 60 + seconds
-                        else:
-                            timestamp = start_time
-                    else:
-                        timestamp = start_time
-                except (ValueError, IndexError):
-                    timestamp = start_time
+                timestamp = _frame_timestamp(frame_path, start_time)
 
                 # Get relative path from cache_dir
                 relative_path = str(frame_path.relative_to(cache_dir))

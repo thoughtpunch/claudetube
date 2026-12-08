@@ -276,7 +276,12 @@ class CacheManager:
             if sql_result:
                 for video in sql_result:
                     video_id = video.get("video_id")
-                    if video_id and video_id not in seen_ids:
+                    cache_path = self.cache_base / video["cache_dir"]
+                    if (
+                        video_id
+                        and video_id not in seen_ids
+                        and (cache_path / "state.json").is_file()
+                    ):
                         seen_ids.add(video_id)
                         videos.append(video)
         except Exception:
@@ -359,11 +364,29 @@ class CacheManager:
         """
         import shutil
 
+        from claudetube.db import get_database, get_vectors_database
+        from claudetube.db.repos.videos import VideoRepository
+        from claudetube.db.vec import VecStore
+
+        if not video_id or video_id in {".", ".."} or any(c in video_id for c in "/\\"):
+            raise ValueError("Expected a video ID")
         cache_dir = self.get_cache_dir(video_id)
-        if cache_dir.exists():
-            shutil.rmtree(cache_dir)
-            return True
-        return False
+        base = self.cache_base.resolve()
+        target = cache_dir.resolve()
+        if target == base or not target.is_relative_to(base):
+            raise ValueError("Invalid video cache path")
+        _resolution_cache.pop((base, video_id), None)
+        if not cache_dir.is_dir():
+            return False
+
+        repo = VideoRepository(get_database())
+        video = repo.get_by_video_id(video_id)
+        if video and (self.cache_base / video["cache_path"]).resolve() == target:
+            vec_store = VecStore(get_vectors_database())
+            vec_store.delete_video_embeddings(video["id"])
+            repo.delete(video_id)
+        shutil.rmtree(cache_dir)
+        return True
 
     # Audio Description methods
 

@@ -52,7 +52,7 @@ class AssemblyAIProvider(Provider, Transcriber):
 
     def __init__(self, api_key: str | None = None):
         self._api_key = api_key
-        self._client = None
+        self._client: Any = None
 
     @property
     def info(self) -> ProviderInfo:

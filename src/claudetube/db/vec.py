@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import uuid
 from typing import TYPE_CHECKING
 
@@ -79,9 +80,10 @@ class VecStore:
             OpenAI = 1536, Voyage = 1024, etc.
     """
 
-    def __init__(self, db: Database, dimensions: int = DEFAULT_DIMENSIONS) -> None:
+    def __init__(self, db: Database, dimensions: int | None = None) -> None:
         self._db = db
-        self._dimensions = dimensions
+        self._fixed_dimensions = dimensions
+        self._dimensions = dimensions or DEFAULT_DIMENSIONS
         self._extension_loaded = False
         self._vec_table_created = False
 
@@ -100,8 +102,10 @@ class VecStore:
             conn = self._db.connection
             # Enable extension loading
             conn.enable_load_extension(True)
-            sqlite_vec.load(conn)
-            conn.enable_load_extension(False)
+            try:
+                sqlite_vec.load(conn)
+            finally:
+                conn.enable_load_extension(False)
             self._extension_loaded = True
             logger.debug("sqlite-vec extension loaded successfully")
             return True
@@ -119,34 +123,40 @@ class VecStore:
             )
             return False
 
-    def _ensure_vec_table(self) -> bool:
-        """Create the vec0 virtual table if it doesn't exist.
+    def _vector_tables(self) -> dict[int, str]:
+        """Discover vec0 tables, including the original unsuffixed table."""
+        tables = {}
+        for row in self._db.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='table' AND name LIKE 'vec_embeddings%'"
+        ):
+            if re.fullmatch(r"vec_embeddings(?:_[0-9]+)?", row["name"]):
+                match = re.search(r"embedding\s+float\[(\d+)\]", row["sql"], re.I)
+                if match:
+                    tables[int(match[1])] = row["name"]
+        return tables
 
-        Returns:
-            True if table exists or was created, False if extension unavailable.
-        """
-        if self._vec_table_created:
-            return True
-
+    def _ensure_vec_table(self, dimensions: int | None = None) -> bool:
+        dimensions = self._dimensions if dimensions is None else dimensions
+        if dimensions <= 0 or self._fixed_dimensions not in (None, dimensions):
+            return False
         if not self._load_extension():
             return False
-
         try:
-            # Create vec0 virtual table for storing embeddings
-            # The table uses vec_metadata.rowid as the key linking to metadata
-            self._db.execute(f"""
-                CREATE VIRTUAL TABLE IF NOT EXISTS vec_embeddings USING vec0(
-                    embedding float[{self._dimensions}]
+            tables = self._vector_tables()
+            if dimensions not in tables:
+                name = (
+                    "vec_embeddings"
+                    if dimensions == DEFAULT_DIMENSIONS
+                    and "vec_embeddings" not in tables.values()
+                    else f"vec_embeddings_{dimensions}"
                 )
-            """)
-            self._db.commit()
+                self._db.execute(
+                    f"CREATE VIRTUAL TABLE IF NOT EXISTS {name} USING vec0(embedding float[{dimensions}])"
+                )
             self._vec_table_created = True
-            logger.debug(
-                "vec_embeddings table created with %d dimensions", self._dimensions
-            )
             return True
-        except Exception as e:
-            logger.warning("Failed to create vec_embeddings table: %s", e)
+        except Exception as exc:
+            logger.warning("Failed to open vector table: %s", exc)
             return False
 
     def is_available(self) -> bool:
@@ -238,79 +248,64 @@ class VecStore:
             logger.debug("Skipping empty text for video %s", video_uuid)
             return None
 
-        # Generate UUID for the metadata row
-        metadata_id = str(uuid.uuid4())
+        embedding = await self.get_embedding(text) if self._ensure_vec_table() else None
+        if embedding and not self._ensure_vec_table(len(embedding)):
+            embedding = None
+        return self.store_embedding(
+            video_uuid, scene_id, source, embedding, start_time, end_time
+        )
 
-        # Insert metadata (even if embedding fails, we track the content)
-        try:
-            self._db.execute(
-                """
-                INSERT OR REPLACE INTO vec_metadata
-                    (id, video_id, scene_id, start_time, end_time, source)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (metadata_id, video_uuid, scene_id, start_time, end_time, source),
-            )
-            self._db.commit()
-        except Exception as e:
-            logger.warning("Failed to insert vec_metadata: %s", e)
+    def store_embedding(
+        self,
+        video_uuid: str,
+        scene_id: int | None,
+        source: str,
+        embedding: list[float] | None,
+        start_time: float | None,
+        end_time: float | None,
+    ) -> str | None:
+        """Upsert metadata and replace its vector atomically, preserving existing rowids."""
+        if embedding is not None and not self._ensure_vec_table(len(embedding)):
             return None
-
-        # Try to generate and store embedding
-        if not self._ensure_vec_table():
-            logger.debug("vec table not available, metadata stored without embedding")
-            return metadata_id
-
-        embedding = await self.get_embedding(text)
-        if embedding is None:
-            logger.debug(
-                "No embedding generated for video %s scene %s source %s, "
-                "metadata stored without embedding",
-                video_uuid,
-                scene_id,
-                source,
-            )
-            return metadata_id
-
-        # Verify dimension matches
-        if len(embedding) != self._dimensions:
-            logger.warning(
-                "Embedding dimension mismatch: expected %d, got %d. "
-                "Skipping embedding storage.",
-                self._dimensions,
-                len(embedding),
-            )
-            return metadata_id
-
         try:
-            # Get the rowid of the metadata row we just inserted
-            cursor = self._db.execute(
-                "SELECT rowid FROM vec_metadata WHERE id = ?", (metadata_id,)
-            )
-            row = cursor.fetchone()
-            if row is None:
-                logger.warning("Failed to find vec_metadata row after insert")
-                return metadata_id
-
-            rowid = row["rowid"]
-
-            # Insert embedding with matching rowid
-            self._db.execute(
-                "INSERT INTO vec_embeddings (rowid, embedding) VALUES (?, ?)",
-                (rowid, _serialize_embedding(embedding)),
-            )
-            self._db.commit()
-            logger.debug(
-                "Stored embedding for video %s scene %s source %s (rowid=%d)",
-                video_uuid,
-                scene_id,
-                source,
-                rowid,
-            )
-        except Exception as e:
-            logger.warning("Failed to store embedding: %s", e)
-
-        return metadata_id
+            with self._db.connection:
+                # Serialize concurrent upserts, including video-level rows with a NULL scene.
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute(
+                    "SELECT id, rowid FROM vec_metadata WHERE video_id=? AND scene_id IS ? AND source=?",
+                    (video_uuid, scene_id, source),
+                ).fetchone()
+                if row:
+                    metadata_id, rowid = row["id"], row["rowid"]
+                    self._db.execute(
+                        "UPDATE vec_metadata SET start_time=?, end_time=? WHERE id=?",
+                        (start_time, end_time, metadata_id),
+                    )
+                else:
+                    metadata_id = str(uuid.uuid4())
+                    rowid = self._db.execute(
+                        "INSERT INTO vec_metadata(id,video_id,scene_id,source,start_time,end_time) VALUES (?,?,?,?,?,?)",
+                        (
+                            metadata_id,
+                            video_uuid,
+                            scene_id,
+                            source,
+                            start_time,
+                            end_time,
+                        ),
+                    ).lastrowid
+                if embedding is not None:
+                    tables = self._vector_tables()
+                    for table in tables.values():
+                        self._db.execute(f"DELETE FROM {table} WHERE rowid=?", (rowid,))
+                    self._db.execute(
+                        f"INSERT INTO {tables[len(embedding)]}(rowid,embedding) VALUES (?,?)",
+                        (rowid, _serialize_embedding(embedding)),
+                    )
+            return metadata_id
+        except Exception as exc:
+            logger.warning("Failed to store embedding metadata or vector: %s", exc)
+            return None
 
     async def search_similar(
         self,
@@ -337,14 +332,6 @@ class VecStore:
         query_embedding = await self.get_embedding(query)
         if query_embedding is None:
             logger.debug("No query embedding, returning empty results")
-            return []
-
-        if len(query_embedding) != self._dimensions:
-            logger.warning(
-                "Query embedding dimension mismatch: expected %d, got %d",
-                self._dimensions,
-                len(query_embedding),
-            )
             return []
 
         return self._search_by_embedding(query_embedding, top_k, video_uuid)
@@ -374,47 +361,24 @@ class VecStore:
         video_uuid: str | None = None,
     ) -> list[dict]:
         """Internal search implementation."""
-        if not self._ensure_vec_table():
+        if top_k <= 0 or not self._ensure_vec_table(len(embedding)):
             return []
 
         try:
-            # Build query with optional video filter
+            table = self._vector_tables()[len(embedding)]
+            filter_sql = ""
+            params: tuple = (_serialize_embedding(embedding), top_k)
             if video_uuid is not None:
-                sql = """
-                    SELECT
-                        m.id,
-                        m.video_id,
-                        m.scene_id,
-                        m.source,
-                        m.start_time,
-                        m.end_time,
-                        v.distance
-                    FROM vec_embeddings v
-                    JOIN vec_metadata m ON v.rowid = m.rowid
-                    WHERE v.embedding MATCH ?
-                        AND k = ?
-                        AND m.video_id = ?
-                    ORDER BY v.distance
-                """
-                params = (_serialize_embedding(embedding), top_k, video_uuid)
-            else:
-                sql = """
-                    SELECT
-                        m.id,
-                        m.video_id,
-                        m.scene_id,
-                        m.source,
-                        m.start_time,
-                        m.end_time,
-                        v.distance
-                    FROM vec_embeddings v
-                    JOIN vec_metadata m ON v.rowid = m.rowid
-                    WHERE v.embedding MATCH ?
-                        AND k = ?
-                    ORDER BY v.distance
-                """
-                params = (_serialize_embedding(embedding), top_k)
-
+                filter_sql = (
+                    "AND v.rowid IN (SELECT rowid FROM vec_metadata WHERE video_id=?)"
+                )
+                params += (video_uuid,)
+            sql = f"""
+                SELECT m.id, m.video_id, m.scene_id, m.source, m.start_time, m.end_time, v.distance
+                FROM {table} v JOIN vec_metadata m ON v.rowid = m.rowid
+                WHERE v.embedding MATCH ? AND k = ? {filter_sql}
+                ORDER BY v.distance
+            """
             cursor = self._db.execute(sql, params)
             results = []
             for row in cursor.fetchall():
@@ -434,6 +398,18 @@ class VecStore:
             logger.warning("Vector search failed: %s", e)
             return []
 
+    def count_video_embeddings(self, video_uuid: str) -> int:
+        """Count persisted scene vectors, excluding metadata-only records."""
+        if not self._load_extension():
+            return 0
+        return sum(
+            self._db.execute(
+                f"SELECT count(*) FROM {table} v JOIN vec_metadata m ON m.rowid=v.rowid WHERE m.video_id=? AND m.source='scene_transcript'",
+                (video_uuid,),
+            ).fetchone()[0]
+            for table in self._vector_tables().values()
+        )
+
     def delete_video_embeddings(self, video_uuid: str) -> int:
         """Delete all embeddings for a video.
 
@@ -444,27 +420,21 @@ class VecStore:
             Number of embeddings deleted.
         """
         try:
-            # First, get rowids to delete from vec_embeddings
-            cursor = self._db.execute(
-                "SELECT rowid FROM vec_metadata WHERE video_id = ?",
-                (video_uuid,),
-            )
-            rowids = [row["rowid"] for row in cursor.fetchall()]
-
-            if not rowids and self._ensure_vec_table():
-                # Delete from vec_embeddings
-                for rowid in rowids:
+            tables = self._vector_tables()
+            if tables and not self._load_extension():
+                raise VecExtensionError(
+                    "Cannot remove existing vectors without sqlite-vec"
+                )
+            with self._db.connection:
+                self._db.execute("BEGIN IMMEDIATE")
+                for table in tables.values():
                     self._db.execute(
-                        "DELETE FROM vec_embeddings WHERE rowid = ?",
-                        (rowid,),
+                        f"DELETE FROM {table} WHERE rowid IN (SELECT rowid FROM vec_metadata WHERE video_id=?)",
+                        (video_uuid,),
                     )
-
-            # Delete metadata (CASCADE would handle this, but explicit is better)
-            cursor = self._db.execute(
-                "DELETE FROM vec_metadata WHERE video_id = ?",
-                (video_uuid,),
-            )
-            self._db.commit()
+                cursor = self._db.execute(
+                    "DELETE FROM vec_metadata WHERE video_id=?", (video_uuid,)
+                )
             return cursor.rowcount
         except Exception as e:
             logger.warning("Failed to delete video embeddings: %s", e)

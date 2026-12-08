@@ -7,7 +7,7 @@ model accessible through LiteLLM can be used for reasoning tasks.
 
 Model format examples:
     - "gpt-4o" (OpenAI)
-    - "anthropic/claude-sonnet-4-20250514" (Anthropic)
+    - "anthropic/claude-sonnet-5-5" (Anthropic)
     - "bedrock/anthropic.claude-3-sonnet" (AWS Bedrock)
     - "azure/my-deployment" (Azure OpenAI)
     - "ollama/llama3.2" (Ollama)
@@ -16,7 +16,7 @@ Model format examples:
 See https://docs.litellm.ai/docs/providers for the full list.
 
 Example:
-    >>> provider = LitellmProvider(model="anthropic/claude-sonnet-4-20250514")
+    >>> provider = LitellmProvider(model="anthropic/claude-sonnet-5-5")
     >>> result = await provider.reason(
     ...     [{"role": "user", "content": "Summarize this transcript..."}]
     ... )
@@ -57,7 +57,7 @@ class LitellmProvider(Provider, Reasoner):
 
     Uses LiteLLM's unified API to route requests to any supported backend.
     The model string determines which provider and model is used (e.g.,
-    "anthropic/claude-sonnet-4-20250514", "gpt-4o", "bedrock/anthropic.claude-3-sonnet").
+    "anthropic/claude-sonnet-5-5", "gpt-4o", "bedrock/anthropic.claude-3-sonnet").
 
     Args:
         model: LiteLLM model string. Defaults to "gpt-4o".

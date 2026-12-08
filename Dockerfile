@@ -14,7 +14,7 @@ COPY --chown=claudetube:claudetube . .
 RUN pip install --no-cache-dir ".[mcp]"
 
 # Cache directory for downloaded videos
-RUN mkdir -p /home/claudetube/.claude/video_cache
-VOLUME ["/home/claudetube/.claude/video_cache"]
+RUN mkdir -p /home/claudetube/.claudetube
+VOLUME ["/home/claudetube/.claudetube"]
 
 ENTRYPOINT ["claudetube-mcp"]

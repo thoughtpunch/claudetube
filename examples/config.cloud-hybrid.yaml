@@ -24,7 +24,7 @@ providers:
 
   anthropic:
     api_key: ${ANTHROPIC_API_KEY}
-    model: claude-sonnet-4-20250514       # Used as vision/reasoning fallback
+    model: claude-sonnet-5-5       # Used as vision/reasoning fallback
 
   # ──────────────────────────────────────────────────────
   # LOCAL PROVIDER SETTINGS

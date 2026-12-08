@@ -9,38 +9,9 @@ import json
 import logging
 import logging.handlers
 import sys
-import traceback
-from datetime import datetime
 from pathlib import Path
 
-# Early logging setup for startup diagnostics
-_early_log_dir = Path.home() / "Library" / "Logs" / "Claude"
-_early_log_dir.mkdir(parents=True, exist_ok=True)
-_startup_log = _early_log_dir / "claudetube-mcp-startup.log"
-
-
-def _log_startup(msg: str):
-    """Write to startup log file immediately."""
-    with open(_startup_log, "a") as f:
-        f.write(f"{datetime.now().isoformat()} {msg}\n")
-
-
-_log_startup("=== MCP SERVER STARTING ===")
-_log_startup(f"Python: {sys.executable}")
-_log_startup(f"Version: {sys.version}")
-_log_startup(f"CWD: {Path.cwd()}")
-
-try:
-    from mcp.server.mcpserver import MCPServer
-
-    _log_startup("MCPServer imported successfully")
-except Exception as e:
-    _log_startup(f"FATAL: MCPServer import failed: {e}")
-    _log_startup(traceback.format_exc())
-    raise
-
-_log_startup("Importing claudetube modules...")
-_import_start = datetime.now()
+from mcp.server.mcpserver import MCPServer
 
 # Import search functionality
 from claudetube.analysis.search import find_moments, format_timestamp
@@ -71,35 +42,12 @@ from claudetube.parsing.utils import extract_video_id
 from claudetube.providers.capabilities import PROVIDER_INFO, Capability
 from claudetube.providers.registry import list_all, list_available
 
-# All logging goes to stderr so stdout stays clean for JSON-RPC
-_log_dir = Path.home() / "Library" / "Logs" / "Claude"
-_log_dir.mkdir(parents=True, exist_ok=True)
-
-_stderr_handler = logging.StreamHandler(sys.stderr)
-_stderr_handler.setFormatter(logging.Formatter("%(name)s: %(message)s"))
-
-_file_handler = logging.handlers.RotatingFileHandler(
-    _log_dir / "claudetube-mcp.log",
-    maxBytes=5 * 1024 * 1024,  # 5 MB
-    backupCount=3,
-)
-_file_handler.setFormatter(
-    logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
-)
-
-logging.basicConfig(
-    level=logging.INFO,
-    handlers=[_stderr_handler, _file_handler],
-)
+# Keep stdout reserved for the MCP JSON-RPC transport.
+logging.basicConfig(level=logging.INFO, stream=sys.stderr)
 logger = logging.getLogger(__name__)
 
 TRANSCRIPT_INLINE_CAP = 50_000
-
-_import_duration = (datetime.now() - _import_start).total_seconds()
-_log_startup(f"All imports complete in {_import_duration:.2f}s")
-
 mcp = MCPServer("claudetube")
-_log_startup("MCPServer('claudetube') created")
 
 
 def _resolve_cache_dir(video_id: str) -> "Path":
@@ -243,38 +191,42 @@ async def process_video_tool(
         copy: For local files only - if True, copy the file to cache instead of symlink.
         force: Re-download and re-process even if cached (default: False).
     """
-    # If force=True, clear the cache first
-    if force:
-        cache = CacheManager(get_cache_dir())
-        # Extract video_id to clear cache
-        if is_local_file(url):
-            from claudetube.models.local_file import LocalFile
+    from claudetube.models.local_file import (
+        SUPPORTED_AUDIO_EXTENSIONS,
+        SUPPORTED_VIDEO_EXTENSIONS,
+        LocalFile,
+        LocalFileError,
+    )
 
-            try:
-                local_file = LocalFile.parse(url)
-                cache.clear(local_file.video_id)
-            except Exception:
-                pass  # If parsing fails, we'll let process_local_video handle it
+    local = is_local_file(url)
+    try:
+        explicit_path = (
+            url.startswith(("file://", "./", "../", "~")) or Path(url).is_absolute()
+        )
+        media_filename = "://" not in url and Path(url).suffix.lower() in (
+            SUPPORTED_AUDIO_EXTENSIONS | SUPPORTED_VIDEO_EXTENSIONS
+        )
+        if not local and (explicit_path or media_filename):
+            LocalFile.parse(url)
+        if force:
+            CacheManager(get_cache_dir()).clear(extract_video_id(url))
+        if local:
+            result = await asyncio.to_thread(
+                process_local_video,
+                url,
+                output_base=get_cache_dir(),
+                whisper_model=whisper_model,
+                copy=copy,
+            )
         else:
-            video_id = extract_video_id(url)
-            cache.clear(video_id)
-
-    # Detect if input is a local file or URL
-    if is_local_file(url):
-        result = await asyncio.to_thread(
-            process_local_video,
-            url,
-            output_base=get_cache_dir(),
-            whisper_model=whisper_model,
-            copy=copy,
-        )
-    else:
-        result = await asyncio.to_thread(
-            process_video,
-            url,
-            output_base=get_cache_dir(),
-            whisper_model=whisper_model,
-        )
+            result = await asyncio.to_thread(
+                process_video,
+                url,
+                output_base=get_cache_dir(),
+                whisper_model=whisper_model,
+            )
+    except (LocalFileError, ValueError, FileNotFoundError) as exc:
+        return json.dumps({"error": str(exc), "input": url})
 
     if not result.success:
         # Return structured error if available, otherwise simple error string
@@ -369,15 +321,18 @@ async def get_frames(
     except FileNotFoundError as e:
         return json.dumps({"error": str(e), "video_id": video_id})
 
-    frames = await asyncio.to_thread(
-        get_frames_at,
-        video_id_or_url,
-        start_time=start_time,
-        duration=duration,
-        interval=interval,
-        output_base=get_cache_dir(),
-        quality=quality,
-    )
+    try:
+        frames = await asyncio.to_thread(
+            get_frames_at,
+            video_id_or_url,
+            start_time=start_time,
+            duration=duration,
+            interval=interval,
+            output_base=get_cache_dir(),
+            quality=quality,
+        )
+    except ValueError as exc:
+        return json.dumps({"error": str(exc), "video_id": video_id})
 
     # Record frame examination for progressive learning
     enrichment = None
@@ -434,15 +389,18 @@ async def get_hq_frames(
     except FileNotFoundError as e:
         return json.dumps({"error": str(e), "video_id": video_id})
 
-    frames = await asyncio.to_thread(
-        get_hq_frames_at,
-        video_id_or_url,
-        start_time=start_time,
-        duration=duration,
-        interval=interval,
-        output_base=get_cache_dir(),
-        width=width,
-    )
+    try:
+        frames = await asyncio.to_thread(
+            get_hq_frames_at,
+            video_id_or_url,
+            start_time=start_time,
+            duration=duration,
+            interval=interval,
+            output_base=get_cache_dir(),
+            width=width,
+        )
+    except ValueError as exc:
+        return json.dumps({"error": str(exc), "video_id": video_id})
 
     # Record frame examination for progressive learning
     enrichment = None
@@ -2204,21 +2162,17 @@ async def ask_video(
     if not cache_dir.exists() or not (cache_dir / "state.json").exists():
         result["steps"].append("processing_video")
         try:
-            # Detect if input is a local file or URL
-            if is_local_file(url):
-                await asyncio.to_thread(
-                    process_local_video,
-                    url,
-                    output_base=get_cache_dir(),
-                    whisper_model=whisper_model,
+            processor = process_local_video if is_local_file(url) else process_video
+            processed = await asyncio.to_thread(
+                processor, url, output_base=get_cache_dir(), whisper_model=whisper_model
+            )
+            if not processed.success:
+                return json.dumps(
+                    {**result, "error": processed.error_info or processed.error}
                 )
-            else:
-                await asyncio.to_thread(
-                    process_video,
-                    url,
-                    output_base=get_cache_dir(),
-                    whisper_model=whisper_model,
-                )
+            video_id = processed.video_id
+            result["video_id"] = video_id
+            cache_dir = cache.get_cache_dir(video_id)
         except Exception as e:
             return json.dumps(
                 {
@@ -3740,28 +3694,8 @@ async def playlist_bookmarks_tool(
 
 def main():
     """Entry point for the claudetube-mcp command."""
-    _log_startup("main() called - about to run mcp.run()")
-    _log_startup(f"stdin.isatty(): {sys.stdin.isatty()}")
-    _log_startup(f"stdin.closed: {sys.stdin.closed}")
-    _log_startup(f"stdout.isatty(): {sys.stdout.isatty()}")
-    _log_startup(f"stdout.closed: {sys.stdout.closed}")
-    try:
-        # Read first byte to see if there's input
-        import select
-
-        readable, _, _ = select.select([sys.stdin], [], [], 0.1)
-        _log_startup(f"stdin readable: {bool(readable)}")
-    except Exception as e:
-        _log_startup(f"select error: {e}")
-    try:
-        mcp.run()
-        _log_startup("mcp.run() returned normally")
-    except Exception as e:
-        _log_startup(f"mcp.run() raised exception: {e}")
-        _log_startup(traceback.format_exc())
-        raise
+    mcp.run()
 
 
 if __name__ == "__main__":
-    _log_startup("__main__ block executing")
     main()

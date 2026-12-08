@@ -24,8 +24,21 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+
 # Default location for the knowledge graph
-DEFAULT_KNOWLEDGE_DIR = Path.home() / ".claude" / "video_knowledge"
+def _knowledge_dir() -> Path:
+    from claudetube.config.loader import get_root_dir
+
+    root = get_root_dir(ensure_exists=False)
+    destination = root / "video_knowledge"
+    legacy = Path.home() / ".claude" / "video_knowledge"
+    if (
+        root == Path.home() / ".claudetube"
+        and not destination.exists()
+        and (legacy / "graph.json").is_file()
+    ):
+        return legacy
+    return destination
 
 
 @dataclass
@@ -160,7 +173,7 @@ class VideoKnowledgeGraph:
             graph_dir: Directory for graph storage.
                       Defaults to ~/.claude/video_knowledge/
         """
-        self.graph_dir = graph_dir or DEFAULT_KNOWLEDGE_DIR
+        self.graph_dir = graph_dir or _knowledge_dir()
         self.graph_dir.mkdir(parents=True, exist_ok=True)
         self.graph_path = self.graph_dir / "graph.json"
 

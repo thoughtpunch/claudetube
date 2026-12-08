@@ -7,7 +7,7 @@ name = "claudetube"
 version = "1.0.0"
 description = "Let Claude watch YouTube videos - transcripts + on-demand frame extraction"
 # MCP Registry identifier for server verification
-# mcp-name: io.github.dmarx/claudetube
+# mcp-name: io.github.thoughtpunch/claudetube
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 license = "MIT"
@@ -150,8 +150,6 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# mcp_server.py has early startup logging before imports for debugging
-"src/claudetube/mcp_server.py" = ["E402"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["claudetube"]

@@ -15,9 +15,22 @@
       "transport": {
         "type": "stdio"
       },
-      "runtime": "python",
-      "runtimeArgs": ["-m", "claudetube.mcp"],
-      "environmentVariables": []
+      "environmentVariables": [],
+      "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--with",
+          "value": "claudetube[mcp]==1.0.0"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "valueHint": "subcommand"
+        }
+      ]
     }
   ],
   "tools": [

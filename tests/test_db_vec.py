@@ -543,3 +543,31 @@ class TestRealSqliteVec:
         assert len(results) >= 1
         assert results[0]["id"] == metadata_id
         assert results[0]["distance"] < 0.01  # Should be very close
+
+
+def test_provider_dimensions_reindex_filtered_search_and_cleanup(db, video_uuid):
+    store = VecStore(db)
+    if not store._load_extension():
+        pytest.skip("sqlite-vec extension unavailable")
+    # Existing installations may already have a non-default, unsuffixed table.
+    db.execute("CREATE VIRTUAL TABLE vec_embeddings USING vec0(embedding float[1024])")
+    second_video = str(uuid.uuid4())
+
+    def put(video, vector):
+        return store.store_embedding(video, 0, "scene_transcript", vector, 0, 1)
+
+    first_id = put(video_uuid, [1.0] * 1024)
+    assert first_id is not None
+    assert put(second_video, [0.0] * 1024)
+    assert (
+        store.search_by_embedding([0.0] * 1024, top_k=1, video_uuid=video_uuid)[0]["id"]
+        == first_id
+    )
+    assert put(video_uuid, [0.5] * 896) == first_id
+    assert store.count_video_embeddings(video_uuid) == 1
+    assert store.search_by_embedding([0.0] * 1024, video_uuid=video_uuid) == []
+    reopened = VecStore(db)
+    assert reopened.search_by_embedding([0.5] * 896)[0]["id"] == first_id
+    assert reopened.delete_video_embeddings(video_uuid) == 1
+    assert db.execute("SELECT count(*) FROM vec_embeddings_896").fetchone()[0] == 0
+    assert reopened.count_video_embeddings(second_video) == 1

@@ -126,7 +126,7 @@ I built claudetube, an MCP server that lets Claude "watch" and understand video 
 
 **Install:**
 ```
-pip install claudetube
+pip install "claudetube[mcp]"
 ```
 
 Then add to your Claude Code MCP config.
@@ -154,7 +154,7 @@ Just released claudetube v1.0 - an MCP server that gives Claude the ability to w
 
 **Quick setup:**
 ```bash
-pip install claudetube
+pip install "claudetube[mcp]"
 ```
 
 Add to `~/.claude.json`:
@@ -162,8 +162,8 @@ Add to `~/.claude.json`:
 {
   "mcpServers": {
     "claudetube": {
-      "command": "python",
-      "args": ["-m", "claudetube.mcp"]
+      "command": "claudetube-mcp",
+      "args": []
     }
   }
 }
@@ -218,7 +218,7 @@ Technical details:
 - "Cheap First, Expensive Last" architecture - always tries free/fast options before compute-heavy ones
 - Scene detection uses transcript analysis before expensive visual processing
 
-Install: `pip install claudetube`
+Install: `pip install "claudetube[mcp]"`
 
 The MCP tools include things like `find_moments` (semantic search in video), `watch_video` (multi-step reasoning about content), and `get_hq_frames` (for reading code/text in videos).
 

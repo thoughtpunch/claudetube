@@ -157,6 +157,12 @@ class VisualTranscriptOperation:
         # Provider returns dict when schema is provided, str otherwise
         data = result if isinstance(result, dict) else json.loads(result)
 
+        if (
+            not isinstance(data.get("description"), str)
+            or not data["description"].strip()
+        ):
+            raise ValueError("Vision provider returned no scene description")
+
         # Determine model name from provider info
         model_name = None
         if hasattr(self.vision, "info"):
@@ -450,9 +456,11 @@ def generate_visual_transcript(
         if not force and visual_path.exists():
             try:
                 data = json.loads(visual_path.read_text())
-                results.append(VisualDescription.from_dict(data))
-                log_timed(f"Scene {scene.scene_id}: loaded from cache", t0)
-                continue
+                cached = VisualDescription.from_dict(data)
+                if cached.description.strip():
+                    results.append(cached)
+                    log_timed(f"Scene {scene.scene_id}: loaded from cache", t0)
+                    continue
             except (json.JSONDecodeError, KeyError):
                 pass  # Re-generate if cached data is invalid
 
