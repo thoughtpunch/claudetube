@@ -289,3 +289,15 @@ class TestValidateConfigCommand:
         assert exc_info.value.code == 0
         captured = capsys.readouterr()
         assert str(user_path) in captured.out
+
+
+def test_documented_url_invocation(monkeypatch):
+    from claudetube.cli import main
+
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    monkeypatch.setattr("sys.argv", ["claudetube", url, "--frames"])
+    with patch("claudetube.cli._cmd_process") as process:
+        main()
+    args = process.call_args.args[0]
+    assert args.url == url
+    assert args.frames

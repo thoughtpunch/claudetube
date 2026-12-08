@@ -43,9 +43,8 @@ mcp = [
 ocr = [
     "easyocr>=1.7.2",
 ]
-search = [
-    "chromadb>=1.5.9",
-]
+# Search now uses the core sqlite-vec dependency. Keep the public extra installable.
+search = []
 embeddings = [
     "voyageai>=0.6.1",
 ]
@@ -61,7 +60,7 @@ anthropic = [
     "anthropic>=2.18.0",
 ]
 google = [
-    "google-generativeai>=0.8.6",
+    "google-genai>=3.8.0",
 ]
 deepgram = [
     "deepgram-sdk>=7.22.0",
@@ -175,10 +174,9 @@ packages = ["claudetube.providers", "claudetube.models", "claudetube.exceptions"
 [[tool.mypy.overrides]]
 module = [
     "faster_whisper.*",
-    "chromadb.*",
     "easyocr.*",
     "voyageai.*",
-    "google.generativeai.*",
+    "google.genai.*",
     "sentence_transformers.*",
     "open_clip.*",
     "torch.*",

@@ -374,7 +374,10 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         return video_data
     video_data["video_id"] = video_id
     ctx.video_ids.append(video_id)
-    cache_dir = CACHE_DIR / video_id
+    from claudetube.cache.manager import CacheManager
+
+    cache = CacheManager(CACHE_DIR)
+    cache_dir = cache.get_cache_dir(video_id)
 
     # Check resume mode
     if ctx.resume and cache_dir.exists() and (cache_dir / "state.json").exists():
@@ -390,8 +393,11 @@ def process_single_video(ctx: RunContext, url: str, index: int) -> dict:
         def step_process(r: StepResult, c: RunContext):
             from claudetube.operations.processor import process_video
 
+            nonlocal cache_dir
             vr = process_video(url, output_base=CACHE_DIR)
             assert vr.success, f"process_video failed: {vr.error}"
+            assert vr.output_dir is not None
+            cache_dir = vr.output_dir
             title = vr.metadata.get("title", "?")[:60]
             r.ok(f'title="{title}" has_srt={vr.transcript_srt is not None}')
 

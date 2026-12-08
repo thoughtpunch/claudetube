@@ -37,3 +37,29 @@ jobs:
 
       - name: Run tests
         run: uv run --no-sync pytest tests/ -v
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Build image
+        run: docker build -t claudetube-ci .
+      - name: Check installed entry point, video backend and database migrations
+        run: |
+          docker run --rm --entrypoint sh claudetube-ci -ec '
+            python -c "import cv2; from claudetube.db import get_database; get_database().execute(\"SELECT count(*) FROM videos\")"
+            exec claudetube-mcp </dev/null
+          '
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Install locked dependencies
+        run: uv sync --locked --extra dev --extra mcp --python 3.13
+      - name: Exercise Windows file caching and the MCP console script
+        run: uv run --no-sync pytest tests/test_cache_local_file.py tests/integration/test_mcp_stdio.py

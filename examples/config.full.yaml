@@ -132,7 +132,7 @@ providers:
 
   google:
     api_key: ${GOOGLE_API_KEY}
-    model: gemini-2.0-flash         # Only provider with native VIDEO support
+    model: gemini-3.8-flash         # Only provider with native VIDEO support
                                     # Also: gemini-1.5-pro, gemini-1.5-flash
 
   deepgram:

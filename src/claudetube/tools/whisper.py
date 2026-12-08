@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
 from typing import TYPE_CHECKING
+
+import numpy as np
 
 from claudetube.config.defaults import (
     MIN_TRANSCRIPT_COVERAGE,
@@ -16,6 +19,7 @@ from claudetube.config.defaults import (
 )
 from claudetube.exceptions import TranscriptionError
 from claudetube.tools.base import VideoTool
+from claudetube.tools.ffmpeg import FFmpegTool
 from claudetube.utils.formatting import format_srt_time
 
 if TYPE_CHECKING:
@@ -188,12 +192,38 @@ class WhisperTool(VideoTool):
             raise TranscriptionError("faster-whisper not installed")
 
         try:
+            # Both Whisper pipelines accept mono 16 kHz float32 samples directly.
+            decoded = subprocess.run(
+                [
+                    FFmpegTool().get_path(),
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(audio_path),
+                    "-map",
+                    "0:a:0",
+                    "-ac",
+                    "1",
+                    "-ar",
+                    "16000",
+                    "-f",
+                    "f32le",
+                    "pipe:1",
+                ],
+                capture_output=True,
+            )
+            if decoded.returncode:
+                raise TranscriptionError(
+                    decoded.stderr.decode(errors="replace").strip()
+                )
+            samples = np.frombuffer(decoded.stdout, dtype="<f4")
             model = self._get_model()
 
             if use_batched:
-                result = self._transcribe_batched(model, audio_path, language)
+                result = self._transcribe_batched(model, samples, language)
             else:
-                result = self._transcribe_standard(model, audio_path, language)
+                result = self._transcribe_standard(model, samples, language)
 
             return {"srt": result["srt"], "txt": result["txt"]}
 
@@ -205,7 +235,7 @@ class WhisperTool(VideoTool):
     def _transcribe_batched(
         self,
         model,
-        audio_path: Path,
+        samples: np.ndarray,
         language: str,
     ) -> dict:
         """Transcribe using batched inference (faster)."""
@@ -215,7 +245,7 @@ class WhisperTool(VideoTool):
         batched_model = BatchedInferencePipeline(model=model)
 
         segments, info = batched_model.transcribe(
-            str(audio_path),
+            samples,
             language=language,
             batch_size=WHISPER_BATCH_SIZE,
             word_timestamps=True,  # Enable word-level timestamps for segment splitting
@@ -232,21 +262,21 @@ class WhisperTool(VideoTool):
                 f"Batched result only covered {last_end:.0f}s of "
                 f"{audio_duration:.0f}s, retrying without batching"
             )
-            return self._transcribe_standard(model, audio_path, language)
+            return self._transcribe_standard(model, samples, language)
 
         return result
 
     def _transcribe_standard(
         self,
         model,
-        audio_path: Path,
+        samples: np.ndarray,
         language: str,
     ) -> dict:
         """Transcribe using standard (non-batched) inference."""
         logger.info("Transcribing (standard)...")
 
         segments, info = model.transcribe(
-            str(audio_path),
+            samples,
             language=language,
             word_timestamps=True,  # Enable word-level timestamps for segment splitting
         )

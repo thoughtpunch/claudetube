@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -38,9 +38,9 @@ class TestGoogleProvider:
 
     def test_instantiation_default(self):
         provider = GoogleProvider()
-        assert provider._model == "gemini-2.0-flash"
+        assert provider._model == "gemini-3.8-flash"
         assert provider._max_tokens == 1024
-        assert provider._genai is None
+        assert provider._api_key is None
 
     def test_instantiation_custom(self):
         provider = GoogleProvider(
@@ -62,9 +62,9 @@ class TestGoogleProvider:
         assert not info.can(Capability.TRANSCRIBE)
 
     def test_no_eager_import(self):
-        """Provider instantiation does NOT import google.generativeai."""
+        """Provider instantiation does NOT import google.genai."""
         provider = GoogleProvider()
-        assert provider._genai is None
+        assert provider._api_key is None
 
     def test_implements_vision_protocol(self):
         provider = GoogleProvider()
@@ -89,8 +89,9 @@ class TestIsAvailable:
 
     def test_available_with_api_key_arg(self):
         mock_genai = MagicMock()
+        mock_genai.files = AsyncMock()
         with patch.dict(
-            "sys.modules", {"google": MagicMock(), "google.generativeai": mock_genai}
+            "sys.modules", {"google": MagicMock(), "google.genai": mock_genai}
         ):
             provider = GoogleProvider(api_key="test-key")
             assert provider.is_available() is True
@@ -98,8 +99,9 @@ class TestIsAvailable:
     def test_available_with_env_var(self, monkeypatch):
         monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
         mock_genai = MagicMock()
+        mock_genai.files = AsyncMock()
         with patch.dict(
-            "sys.modules", {"google": MagicMock(), "google.generativeai": mock_genai}
+            "sys.modules", {"google": MagicMock(), "google.genai": mock_genai}
         ):
             provider = GoogleProvider()
             assert provider.is_available() is True
@@ -107,14 +109,15 @@ class TestIsAvailable:
     def test_not_available_without_key(self, monkeypatch):
         monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
         mock_genai = MagicMock()
+        mock_genai.files = AsyncMock()
         with patch.dict(
-            "sys.modules", {"google": MagicMock(), "google.generativeai": mock_genai}
+            "sys.modules", {"google": MagicMock(), "google.genai": mock_genai}
         ):
             provider = GoogleProvider()
             assert provider.is_available() is False
 
     def test_not_available_without_sdk(self):
-        with patch.dict("sys.modules", {"google": None, "google.generativeai": None}):
+        with patch.dict("sys.modules", {"google": None, "google.genai": None}):
             provider = GoogleProvider(api_key="test-key")
             assert provider.is_available() is False
 
@@ -161,19 +164,21 @@ class TestAnalyzeImages:
         mock_response.text = "A person at a whiteboard"
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         result = await provider.analyze_images([img], "Describe this frame")
 
         assert result == "A person at a whiteboard"
         mock_model.generate_content.assert_called_once()
-        call_args = mock_model.generate_content.call_args[0][0]
+        call_args = mock_model.generate_content.call_args.kwargs["contents"]
         # Should have PIL image + prompt string
         assert len(call_args) == 2
         assert call_args[1] == "Describe this frame"
@@ -190,18 +195,20 @@ class TestAnalyzeImages:
         mock_response.text = "Three frames showing progression"
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         result = await provider.analyze_images(imgs, "Describe the progression")
 
         assert result == "Three frames showing progression"
-        call_args = mock_model.generate_content.call_args[0][0]
+        call_args = mock_model.generate_content.call_args.kwargs["contents"]
         # 3 images + 1 prompt = 4 items
         assert len(call_args) == 4
         assert call_args[3] == "Describe the progression"
@@ -209,8 +216,10 @@ class TestAnalyzeImages:
     @pytest.mark.asyncio
     async def test_image_not_found(self, tmp_path):
         mock_genai = MagicMock()
+        mock_genai.files = AsyncMock()
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         with pytest.raises(FileNotFoundError, match="not found"):
             await provider.analyze_images([tmp_path / "nonexistent.jpg"], "Describe")
@@ -225,24 +234,26 @@ class TestAnalyzeImages:
         mock_response.text = json.dumps(structured_data)
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
 
         mock_schema = MagicMock()
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         result = await provider.analyze_images([img], "Describe", schema=mock_schema)
 
         assert isinstance(result, dict)
         assert result["description"] == "A whiteboard"
         # Verify structured output config was applied
-        gen_config_call = mock_genai.GenerationConfig.call_args
-        assert gen_config_call[1]["response_mime_type"] == "application/json"
-        assert gen_config_call[1]["response_schema"] is mock_schema
+        config = mock_model.generate_content.call_args.kwargs["config"]
+        assert config["response_mime_type"] == "application/json"
+        assert config["response_schema"] is mock_schema
 
     @pytest.mark.asyncio
     async def test_model_override(self, tmp_path):
@@ -253,19 +264,21 @@ class TestAnalyzeImages:
         mock_response.text = "result"
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         await provider.analyze_images([img], "Describe", model="gemini-2.0-flash-lite")
 
         # Verify the model name was passed to GenerativeModel
-        model_call_args = mock_genai.GenerativeModel.call_args
-        assert model_call_args[0][0] == "gemini-2.0-flash-lite"
+        model = mock_model.generate_content.call_args.kwargs["model"]
+        assert model == "gemini-2.0-flash-lite"
 
 
 # =============================================================================
@@ -289,19 +302,21 @@ class TestAnalyzeVideo:
         mock_response.text = "A tutorial about Python"
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
-        mock_genai.upload_file.return_value = mock_video_file
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
+        mock_genai.files.upload.return_value = mock_video_file
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         result = await provider.analyze_video(video, "What is this video about?")
 
         assert result == "A tutorial about Python"
-        mock_genai.upload_file.assert_called_once_with(str(video))
+        mock_genai.files.upload.assert_awaited_once_with(file=video)
         mock_model.generate_content.assert_called_once()
 
     @pytest.mark.asyncio
@@ -317,14 +332,16 @@ class TestAnalyzeVideo:
         mock_response.text = "Code example on screen"
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
-        mock_genai.upload_file.return_value = mock_video_file
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
+        mock_genai.files.upload.return_value = mock_video_file
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         result = await provider.analyze_video(
             video,
@@ -335,7 +352,7 @@ class TestAnalyzeVideo:
 
         assert result == "Code example on screen"
         # Verify time spec is included in the prompt
-        call_content = mock_model.generate_content.call_args[0][0]
+        call_content = mock_model.generate_content.call_args.kwargs["contents"]
         prompt_text = call_content[1]
         assert "02:00" in prompt_text
         assert "03:00" in prompt_text
@@ -352,18 +369,20 @@ class TestAnalyzeVideo:
         mock_response.text = "result"
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
-        mock_genai.upload_file.return_value = mock_video_file
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
+        mock_genai.files.upload.return_value = mock_video_file
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         await provider.analyze_video(video, "What happens?", start_time=60.0)
 
-        call_content = mock_model.generate_content.call_args[0][0]
+        call_content = mock_model.generate_content.call_args.kwargs["contents"]
         prompt_text = call_content[1]
         assert "Starting from 01:00" in prompt_text
         assert "Until" not in prompt_text
@@ -371,8 +390,10 @@ class TestAnalyzeVideo:
     @pytest.mark.asyncio
     async def test_video_not_found(self, tmp_path):
         mock_genai = MagicMock()
+        mock_genai.files = AsyncMock()
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         with pytest.raises(FileNotFoundError, match="not found"):
             await provider.analyze_video(tmp_path / "nonexistent.mp4", "Describe")
@@ -387,10 +408,12 @@ class TestAnalyzeVideo:
         mock_video_file.name = "files/abc123"
 
         mock_genai = MagicMock()
-        mock_genai.upload_file.return_value = mock_video_file
+        mock_genai.files = AsyncMock()
+        mock_genai.files.upload.return_value = mock_video_file
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         with pytest.raises(RuntimeError, match="FAILED"):
             await provider.analyze_video(video, "Describe")
@@ -413,20 +436,22 @@ class TestAnalyzeVideo:
         mock_response.text = "result"
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
-        mock_genai.upload_file.return_value = processing_file
-        mock_genai.get_file.return_value = active_file
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
+        mock_genai.files.upload.return_value = processing_file
+        mock_genai.files.get.return_value = active_file
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         result = await provider.analyze_video(video, "Describe")
 
         assert result == "result"
-        mock_genai.get_file.assert_called_once_with("files/abc123")
+        mock_genai.files.get.assert_awaited_once_with(name="files/abc123")
 
     @pytest.mark.asyncio
     async def test_video_with_schema(self, tmp_path):
@@ -441,23 +466,25 @@ class TestAnalyzeVideo:
         mock_response.text = json.dumps(structured_data)
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
-        mock_genai.upload_file.return_value = mock_video_file
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
+        mock_genai.files.upload.return_value = mock_video_file
 
         mock_schema = MagicMock()
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         result = await provider.analyze_video(video, "Summarize", schema=mock_schema)
 
         assert isinstance(result, dict)
         assert result["summary"] == "Tutorial"
-        gen_config_call = mock_genai.GenerationConfig.call_args
-        assert gen_config_call[1]["response_schema"] is mock_schema
+        config = mock_model.generate_content.call_args.kwargs["config"]
+        assert config["response_schema"] is mock_schema
 
     @pytest.mark.asyncio
     async def test_invalid_time_range(self, tmp_path):
@@ -487,13 +514,15 @@ class TestReason:
         mock_response.text = "Python is a programming language."
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         messages = [{"role": "user", "content": "What is Python?"}]
         result = await provider.reason(messages)
@@ -507,17 +536,16 @@ class TestReason:
         mock_response = MagicMock()
         mock_response.text = "Variables store data values."
 
-        mock_chat = MagicMock()
-        mock_chat.send_message = MagicMock(return_value=mock_response)
-
         mock_model = MagicMock()
-        mock_model.start_chat.return_value = mock_chat
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         messages = [
             {"role": "user", "content": "What is Python?"},
@@ -527,28 +555,25 @@ class TestReason:
         result = await provider.reason(messages)
 
         assert result == "Variables store data values."
-        mock_model.start_chat.assert_called_once()
-        # History should have first 2 messages (user + model)
-        history = mock_model.start_chat.call_args[1]["history"]
-        assert len(history) == 2
-        assert history[0]["role"] == "user"
-        assert history[1]["role"] == "model"
-        # Last message sent via send_message
-        mock_chat.send_message.assert_called_once_with("What are variables?")
+        history = mock_model.generate_content.call_args.kwargs["contents"]
+        assert [turn["role"] for turn in history] == ["user", "model", "user"]
+        assert history[-1]["parts"] == [{"text": "What are variables?"}]
 
     @pytest.mark.asyncio
-    async def test_system_message_prepended(self):
+    async def test_system_instruction(self):
         mock_response = MagicMock()
         mock_response.text = "response"
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         messages = [
             {"role": "system", "content": "You are a video analyst."},
@@ -556,10 +581,12 @@ class TestReason:
         ]
         await provider.reason(messages)
 
-        # System message should be prepended to the first user message
-        call_args = mock_model.generate_content.call_args[0][0]
-        assert "You are a video analyst." in call_args[0]
-        assert "What happens in this video?" in call_args[0]
+        call_args = mock_model.generate_content.call_args.kwargs["contents"]
+        assert (
+            mock_model.generate_content.call_args.kwargs["config"]["system_instruction"]
+            == "You are a video analyst."
+        )
+        assert call_args[0]["parts"] == [{"text": "What happens in this video?"}]
 
     @pytest.mark.asyncio
     async def test_with_schema(self):
@@ -568,23 +595,25 @@ class TestReason:
         mock_response.text = json.dumps(structured_data)
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
 
         mock_schema = MagicMock()
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         messages = [{"role": "user", "content": "Summarize this transcript"}]
         result = await provider.reason(messages, schema=mock_schema)
 
         assert isinstance(result, dict)
         assert result["summary"] == "A tutorial"
-        gen_config_call = mock_genai.GenerationConfig.call_args
-        assert gen_config_call[1]["response_mime_type"] == "application/json"
+        config = mock_model.generate_content.call_args.kwargs["config"]
+        assert config["response_mime_type"] == "application/json"
 
     @pytest.mark.asyncio
     async def test_model_override(self):
@@ -592,19 +621,21 @@ class TestReason:
         mock_response.text = "result"
 
         mock_model = MagicMock()
-        mock_model.generate_content = MagicMock(return_value=mock_response)
+        mock_model.generate_content = AsyncMock(return_value=mock_response)
 
         mock_genai = MagicMock()
-        mock_genai.GenerativeModel.return_value = mock_model
+        mock_genai.files = AsyncMock()
+        mock_genai.models = mock_model
 
         provider = GoogleProvider(api_key="test-key")
-        provider._genai = mock_genai
+        provider._get_client = MagicMock()
+        provider._get_client.return_value.__aenter__.return_value = mock_genai
 
         messages = [{"role": "user", "content": "Hello"}]
         await provider.reason(messages, model="gemini-pro")
 
-        model_call_args = mock_genai.GenerativeModel.call_args
-        assert model_call_args[0][0] == "gemini-pro"
+        model = mock_model.generate_content.call_args.kwargs["model"]
+        assert model == "gemini-pro"
 
 
 # =============================================================================

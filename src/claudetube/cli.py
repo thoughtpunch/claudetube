@@ -218,22 +218,27 @@ Examples:
     )
     ee_parser.add_argument("-o", "--output", type=Path, help="Output directory")
 
-    # Default process-video arguments (when no subcommand)
-    parser.add_argument("url", nargs="?", help="YouTube video URL")
-    parser.add_argument("--frames", action="store_true", help="Extract frames")
-    parser.add_argument("--model", default="tiny", help="Whisper model (default: tiny)")
-    parser.add_argument(
+    process_parser = subparsers.add_parser("process", help="Process a video URL")
+    process_parser.add_argument("url", help="Video URL")
+    process_parser.add_argument("--frames", action="store_true", help="Extract frames")
+    process_parser.add_argument(
+        "--model", default="tiny", help="Whisper model (default: tiny)"
+    )
+    process_parser.add_argument(
         "--interval", type=int, default=30, help="Frame interval in seconds"
     )
-    parser.add_argument("-o", "--output", type=Path, help="Output directory")
+    process_parser.add_argument("-o", "--output", type=Path, help="Output directory")
 
-    args = parser.parse_args()
+    argv = sys.argv[1:]
+    if argv and argv[0] not in {*subparsers.choices, "-h", "--help"}:
+        argv = ["process", *argv]
+    args = parser.parse_args(argv)
 
     if args.command == "validate-config":
         _cmd_validate_config(args)
     elif args.command == "extract-entities":
         _cmd_extract_entities(args)
-    elif args.url:
+    elif args.command == "process":
         _cmd_process(args)
     else:
         parser.print_help()

@@ -90,7 +90,7 @@ def process_video(
     # Check cache - video may be at existing location
     if cache_dir.exists() and (cache_dir / "state.json").exists():
         state = load_state(cache_dir / "state.json")
-        if state and state.transcript_complete:
+        if state and state.transcript_complete and (cache_dir / "audio.srt").is_file():
             log_timed(f"Cache hit for {video_id}", t0)
 
             # Update playlist_id from URL if state doesn't have one
@@ -469,9 +469,9 @@ def process_video(
             log_timed("Cleaned up video file", t0)
 
     # Update state
-    state.transcript_complete = True
-    state.transcript_source = "whisper"
-    state.whisper_model = whisper_model
+    state.transcript_complete = srt_path.is_file()
+    state.transcript_source = "whisper" if state.transcript_complete else None
+    state.whisper_model = whisper_model if state.transcript_complete else None
     if frames:
         state.frames_count = len(frames)
         state.frame_interval = frame_interval

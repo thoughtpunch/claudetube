@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Session-level cache for video_id -> cache_path resolution
-_resolution_cache: dict[str, str] = {}
+_resolution_cache: dict[tuple[Path, str], str] = {}
 
 
 class CacheManager:
@@ -84,15 +84,19 @@ class CacheManager:
         """
 
         # 1. Check session cache
-        if video_id in _resolution_cache:
-            return self.cache_base / _resolution_cache[video_id]
+        key = (self.cache_base.resolve(), video_id)
+        if cached := _resolution_cache.get(key):
+            path = self.cache_base / cached
+            if (path / "state.json").is_file():
+                return path
+            del _resolution_cache[key]
 
         # 2. Try SQLite lookup (verify state.json exists to handle stale data)
         cache_path = self._resolve_via_sqlite(video_id)
         if cache_path:
             sqlite_dir = self.cache_base / cache_path
             if (sqlite_dir / "state.json").exists():
-                _resolution_cache[video_id] = cache_path
+                _resolution_cache[key] = cache_path
                 return sqlite_dir
             # SQLite has stale data - continue to other resolution methods
             logger.debug(
@@ -102,13 +106,13 @@ class CacheManager:
         # 3. Check flat legacy path
         flat_path = self.cache_base / video_id
         if (flat_path / "state.json").exists():
-            _resolution_cache[video_id] = video_id
+            _resolution_cache[key] = video_id
             return flat_path
 
         # 4. Glob scan (expensive, last resort for legacy hierarchical paths)
         glob_path = self._resolve_via_glob(video_id)
         if glob_path:
-            _resolution_cache[video_id] = glob_path
+            _resolution_cache[key] = glob_path
             return self.cache_base / glob_path
 
         # No existing cache found - return flat path for new videos

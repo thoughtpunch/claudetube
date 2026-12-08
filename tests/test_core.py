@@ -341,20 +341,35 @@ class TestProcessVideo:
         assert result.transcript_srt == video_dir / "audio.srt"
         assert result.transcript_txt == video_dir / "audio.txt"
 
-    def test_cache_hit_missing_files_returns_none(self, tmp_path):
-        """Cache hit but missing files should return None for paths."""
+    def test_missing_transcript_retries_processing(self, tmp_path):
         video_dir = tmp_path / "test12345678"
         video_dir.mkdir()
+        (video_dir / "state.json").write_text(json.dumps({"transcript_complete": True}))
+        url = "https://youtube.com/watch?v=test12345678"
 
-        state = {"transcript_complete": True}
-        (video_dir / "state.json").write_text(json.dumps(state))
-        # No audio.srt or audio.txt files
+        with (
+            patch(
+                "claudetube.operations.processor.fetch_metadata",
+                return_value={"title": "Retry"},
+            ),
+            patch(
+                "claudetube.operations.processor.download_thumbnail", return_value=None
+            ),
+            patch(
+                "claudetube.operations.processor.fetch_subtitles",
+                return_value={
+                    "txt": "Recovered",
+                    "srt": "Recovered",
+                    "source": "uploaded",
+                },
+            ) as subtitles,
+        ):
+            result = process_video(url, output_base=tmp_path)
 
-        result = process_video("test12345678", output_base=tmp_path)
-
-        assert result.success is True
-        assert result.transcript_srt is None
-        assert result.transcript_txt is None
+        subtitles.assert_called_once()
+        assert result.success
+        assert result.transcript_txt.read_text() == "Recovered"
+        assert result.metadata["transcript_complete"]
 
     # Negative cases
     @patch("claudetube.operations.processor.fetch_metadata")
@@ -551,7 +566,7 @@ class TestGetHqFramesAt:
 class TestIntegration:
     """Integration tests (require network, skip in CI)."""
 
-    @pytest.mark.skip(reason="Requires network and yt-dlp/ffmpeg")
+    @pytest.mark.integration
     def test_full_pipeline(self, tmp_path):
         """Test the full download -> transcribe pipeline."""
         result = process_video(

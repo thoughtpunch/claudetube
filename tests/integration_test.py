@@ -126,14 +126,16 @@ def run_full_pipeline_test(url: str, site: str) -> dict:
         vr = process_video(url, output_base=TEST_CACHE)
         elapsed = time.time() - t0
         if vr.success:
+            has_srt = vr.transcript_srt is not None and vr.transcript_srt.is_file()
+            has_txt = vr.transcript_txt is not None and vr.transcript_txt.is_file()
             result["steps"]["process_video"] = {
-                "status": "OK",
+                "status": "OK" if has_srt and has_txt else "NO_TRANSCRIPT",
                 "elapsed": round(elapsed, 1),
                 "title": vr.metadata.get("title", "?")[:80],
                 "duration": vr.metadata.get("duration"),
                 "transcript_source": vr.metadata.get("transcript_source"),
-                "has_srt": vr.transcript_srt is not None and vr.transcript_srt.exists(),
-                "has_txt": vr.transcript_txt is not None and vr.transcript_txt.exists(),
+                "has_srt": has_srt,
+                "has_txt": has_txt,
                 "has_thumbnail": vr.thumbnail is not None,
             }
         else:
@@ -249,12 +251,9 @@ def main():
         for url in urls:
             if full_mode:
                 r = run_full_pipeline_test(url, site)
-                # Count as pass if process_video succeeded
-                passed = r["steps"].get("process_video", {}).get("status") == "OK"
             else:
                 r = run_metadata_test(url, site)
-                # Count as pass if metadata fetch succeeded
-                passed = r["steps"].get("get_metadata", {}).get("status") == "OK"
+            passed = all(step["status"] == "OK" for step in r["steps"].values())
 
             all_results.append(r)
             print_result(r, verbose=verbose)
@@ -287,6 +286,8 @@ def main():
         size = sum(f.stat().st_size for f in TEST_CACHE.rglob("*") if f.is_file())
         print(f"  Cache size: {size / 1024 / 1024:.1f}MB at {TEST_CACHE}")
 
+    return 0 if total_all and total_pass == total_all else 1
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

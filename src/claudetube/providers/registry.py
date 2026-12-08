@@ -69,6 +69,7 @@ PROVIDER_ALIASES: dict[str, str] = {
     # Google/Gemini aliases
     "gemini": "google",
     "gemini-2.0-flash": "google",
+    "gemini-3.8-flash": "google",
     "gemini-pro": "google",
     "gemini-flash": "google",
     # LiteLLM aliases
@@ -180,7 +181,7 @@ def get_provider(name: str, **kwargs) -> Provider:
         dep_hints = {
             "openai": "pip install openai",
             "anthropic": "pip install anthropic",
-            "google": "pip install google-generativeai",
+            "google": "pip install google-genai",
             "deepgram": "pip install deepgram-sdk",
             "assemblyai": "pip install assemblyai",
             "voyage": "pip install voyageai",

@@ -1733,6 +1733,11 @@ class YtDlpTool(VideoTool):
         if self._is_youtube_url(url):
             yt_args.extend(self._youtube_config_args())
 
+        # yt-dlp otherwise takes the FFmpeg output muxer from the input format
+        # even when the requested section is an MP4 (e.g. Internet Archive Ogg).
+        if output_path.suffix.lower() == ".mp4":
+            yt_args.extend(["--downloader-args", "ffmpeg_o:-f mp4"])
+
         args = [
             *yt_args,
             "-S",

@@ -566,6 +566,8 @@ class TestProcessVideoErrors:
 
         # Succeeds overall even though transcription failed
         assert result.success is True
+        assert result.metadata["transcript_complete"] is False
+        assert result.metadata["transcript_source"] is None
         # No transcript files should exist
         assert result.transcript_srt is None or not result.transcript_srt.exists()
 
