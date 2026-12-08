@@ -6,7 +6,7 @@ claudetube includes an MCP (Model Context Protocol) server that exposes video pr
 
 ## Prerequisites
 
-- Python 3.10+
+- Python 3.12–3.14
 - ffmpeg (for frame extraction)
 - yt-dlp (installed automatically with the package)
 
@@ -28,7 +28,7 @@ The install script creates a venv at `~/.claudetube/venv/` and installs the pack
 ### Manual Install
 
 ```bash
-python3 -m venv ~/.claudetube/venv
+python3.14 -m venv ~/.claudetube/venv
 ~/.claudetube/venv/bin/pip install ".[mcp]"
 ```
 

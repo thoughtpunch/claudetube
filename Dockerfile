@@ -1,10 +1,11 @@
-FROM python:3.11-slim
+FROM python:3.14-slim
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ffmpeg && \
     rm -rf /var/lib/apt/lists/*
 
 RUN useradd --create-home claudetube
+ENV PATH="/home/claudetube/.local/bin:${PATH}"
 USER claudetube
 WORKDIR /home/claudetube/app
 

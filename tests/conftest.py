@@ -22,11 +22,11 @@ def pytest_collection_modifyitems(config, items):
     if not config.getoption("--run-deep-integration"):
         skip = pytest.mark.skip(reason="needs --run-deep-integration flag")
         for item in items:
-            if "deep_integration" in item.keywords:
+            if item.get_closest_marker("deep_integration"):
                 item.add_marker(skip)
 
     if not config.getoption("--run-integration"):
         skip = pytest.mark.skip(reason="needs --run-integration flag")
         for item in items:
-            if "integration" in item.keywords:
+            if item.get_closest_marker("integration"):
                 item.add_marker(skip)

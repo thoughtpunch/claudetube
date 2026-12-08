@@ -31,11 +31,11 @@ _log_startup(f"Version: {sys.version}")
 _log_startup(f"CWD: {Path.cwd()}")
 
 try:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
 
-    _log_startup("FastMCP imported successfully")
+    _log_startup("MCPServer imported successfully")
 except Exception as e:
-    _log_startup(f"FATAL: FastMCP import failed: {e}")
+    _log_startup(f"FATAL: MCPServer import failed: {e}")
     _log_startup(traceback.format_exc())
     raise
 
@@ -98,8 +98,8 @@ TRANSCRIPT_INLINE_CAP = 50_000
 _import_duration = (datetime.now() - _import_start).total_seconds()
 _log_startup(f"All imports complete in {_import_duration:.2f}s")
 
-mcp = FastMCP("claudetube")
-_log_startup("FastMCP('claudetube') created")
+mcp = MCPServer("claudetube")
+_log_startup("MCPServer('claudetube') created")
 
 
 def _resolve_cache_dir(video_id: str) -> "Path":

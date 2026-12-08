@@ -33,7 +33,7 @@
     "directory": "commands"
   },
   "requirements": {
-    "python": ">=3.10"
+    "python": ">=3.12,<3.15"
   },
   "installation": {
     "pip": "claudetube[mcp]"

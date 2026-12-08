@@ -116,19 +116,19 @@ def detect_visual_boundaries(
         from scenedetect import AdaptiveDetector, SceneManager, open_video
     except ImportError as e:
         raise ImportError(
-            "PySceneDetect not installed. Run: pip install scenedetect[opencv]"
+            "PySceneDetect not installed. Run: pip install scenedetect"
         ) from e
 
     logger.info(f"Running visual scene detection on {video_path.name}")
 
     # Open video with downscaling for performance
     video = open_video(str(video_path))
-    if downscale_factor > 1:
-        video.set_downscale_factor(downscale_factor)
 
     # AdaptiveDetector is better for semantic boundaries than ContentDetector
     # ContentDetector catches more visual cuts but less meaningful ones
     scene_manager = SceneManager()
+    scene_manager.auto_downscale = False
+    scene_manager.downscale = downscale_factor
     scene_manager.add_detector(
         AdaptiveDetector(
             adaptive_threshold=adaptive_threshold,
@@ -145,7 +145,7 @@ def detect_visual_boundaries(
     # Convert to Boundary format
     boundaries: list[Boundary] = []
     for i, scene in enumerate(scene_list):
-        start_time = scene[0].get_seconds()
+        start_time = scene[0].seconds
         # Skip the first scene start (always at 0)
         if i == 0 and start_time < 1.0:
             continue
@@ -188,15 +188,16 @@ def detect_visual_boundaries_fast(
         from scenedetect import ContentDetector, SceneManager, open_video
     except ImportError as e:
         raise ImportError(
-            "PySceneDetect not installed. Run: pip install scenedetect[opencv]"
+            "PySceneDetect not installed. Run: pip install scenedetect"
         ) from e
 
     logger.info(f"Running fast visual detection on {video_path.name}")
 
     video = open_video(str(video_path))
-    video.set_downscale_factor(2)
 
     scene_manager = SceneManager()
+    scene_manager.auto_downscale = False
+    scene_manager.downscale = 2
     scene_manager.add_detector(
         ContentDetector(
             threshold=content_threshold,
@@ -211,7 +212,7 @@ def detect_visual_boundaries_fast(
 
     boundaries: list[Boundary] = []
     for i, scene in enumerate(scene_list):
-        start_time = scene[0].get_seconds()
+        start_time = scene[0].seconds
         if i == 0 and start_time < 1.0:
             continue
 

@@ -6,7 +6,7 @@
 
 ## Requirements
 
-- **Python 3.10+**
+- **Python 3.12–3.14**
 - **ffmpeg** - For video/audio processing
 - **yt-dlp** - For video downloading (installed automatically)
 - **deno** (recommended for YouTube) - Required by yt-dlp for YouTube JS challenge solving
@@ -77,7 +77,7 @@ For YouTube authentication setup (cookies, PO tokens), see the [YouTube Authenti
 
 ```bash
 # Check Python
-python --version  # Should be 3.10+
+python --version  # Should be 3.12–3.14
 
 # Check ffmpeg
 ffmpeg -version

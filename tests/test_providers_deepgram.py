@@ -23,13 +23,6 @@ from claudetube.providers.capabilities import Capability
 from claudetube.providers.deepgram.client import DeepgramProvider
 
 
-def _mock_deepgram_module():
-    """Create a mock deepgram module with PrerecordedOptions."""
-    mock_module = MagicMock()
-    mock_module.PrerecordedOptions = MagicMock()
-    return mock_module
-
-
 class TestDeepgramProvider:
     """Tests for the DeepgramProvider class."""
 
@@ -148,9 +141,7 @@ class TestTranscribe:
         """Set up a provider with a mocked client returning mock_response."""
         mock_transcribe = AsyncMock(return_value=mock_response)
         mock_client = MagicMock()
-        mock_client.listen.asyncprerecorded.v.return_value.transcribe_file = (
-            mock_transcribe
-        )
+        mock_client.listen.v1.media.transcribe_file = mock_transcribe
 
         provider = DeepgramProvider()
         provider._client = mock_client
@@ -172,9 +163,7 @@ class TestTranscribe:
 
         provider, _ = self._setup_provider(mock_response)
 
-        mock_dg = _mock_deepgram_module()
-        with patch.dict("sys.modules", {"deepgram": mock_dg}):
-            result = await provider.transcribe(audio)
+        result = await provider.transcribe(audio)
 
         assert result.text == "Hello world. How are you?"
         assert result.provider == "deepgram"
@@ -206,9 +195,7 @@ class TestTranscribe:
 
         provider, _ = self._setup_provider(mock_response)
 
-        mock_dg = _mock_deepgram_module()
-        with patch.dict("sys.modules", {"deepgram": mock_dg}):
-            result = await provider.transcribe(audio, diarize=True)
+        result = await provider.transcribe(audio, diarize=True)
 
         assert len(result.segments) == 3
         assert result.segments[0].speaker == "SPEAKER_0"
@@ -233,9 +220,7 @@ class TestTranscribe:
 
         provider, _ = self._setup_provider(mock_response)
 
-        mock_dg = _mock_deepgram_module()
-        with patch.dict("sys.modules", {"deepgram": mock_dg}):
-            result = await provider.transcribe(audio, language="es")
+        result = await provider.transcribe(audio, language="es")
 
         assert result.text == "Hola mundo."
         assert result.language == "es"
@@ -262,9 +247,7 @@ class TestTranscribe:
 
         provider, _ = self._setup_provider(mock_response)
 
-        mock_dg = _mock_deepgram_module()
-        with patch.dict("sys.modules", {"deepgram": mock_dg}):
-            result = await provider.transcribe(audio)
+        result = await provider.transcribe(audio)
 
         assert result.text == "Hello world. How are you?"
         assert len(result.segments) == 2
@@ -282,14 +265,13 @@ class TestTranscribe:
 
         mock_response = self._make_response("test", utterances=[])
 
-        provider, _ = self._setup_provider(mock_response)
+        provider, client = self._setup_provider(mock_response)
 
-        mock_dg = _mock_deepgram_module()
-        with patch.dict("sys.modules", {"deepgram": mock_dg}):
-            await provider.transcribe(audio, model="nova-2-general")
+        await provider.transcribe(audio, model="nova-2-general")
 
-        # Verify PrerecordedOptions was called with the overridden model
-        mock_dg.PrerecordedOptions.assert_called_once_with(
+        client.listen.v1.media.transcribe_file.assert_awaited_once_with(
+            request=b"fake audio data",
+            language=None,
             model="nova-2-general",
             diarize=False,
             utterances=True,
@@ -307,9 +289,7 @@ class TestTranscribe:
 
         provider, _ = self._setup_provider(mock_response)
 
-        mock_dg = _mock_deepgram_module()
-        with patch.dict("sys.modules", {"deepgram": mock_dg}):
-            result = await provider.transcribe(audio)
+        result = await provider.transcribe(audio)
 
         assert result.segments[0].confidence == 0.95
 

@@ -140,15 +140,15 @@ class TestDetectVisualBoundaries:
 
         # Mock scene list - three scenes
         mock_scene_start_1 = MagicMock()
-        mock_scene_start_1.get_seconds.return_value = 0.0
+        mock_scene_start_1.seconds = 0.0
         mock_scene_end_1 = MagicMock()
 
         mock_scene_start_2 = MagicMock()
-        mock_scene_start_2.get_seconds.return_value = 30.0
+        mock_scene_start_2.seconds = 30.0
         mock_scene_end_2 = MagicMock()
 
         mock_scene_start_3 = MagicMock()
-        mock_scene_start_3.get_seconds.return_value = 60.0
+        mock_scene_start_3.seconds = 60.0
         mock_scene_end_3 = MagicMock()
 
         mock_manager_instance = MagicMock()
@@ -198,7 +198,8 @@ class TestDetectVisualBoundaries:
             reload(visual_module)
             visual_module.detect_visual_boundaries(str(video_file), downscale_factor=4)
 
-        mock_video.set_downscale_factor.assert_called_once_with(4)
+        assert mock_manager_instance.auto_downscale is False
+        assert mock_manager_instance.downscale == 4
 
     def test_no_downscale_when_factor_1(self, tmp_path, mock_scenedetect):
         """Should not downscale when factor is 1."""
@@ -220,7 +221,8 @@ class TestDetectVisualBoundaries:
             reload(visual_module)
             visual_module.detect_visual_boundaries(str(video_file), downscale_factor=1)
 
-        mock_video.set_downscale_factor.assert_not_called()
+        assert mock_manager_instance.auto_downscale is False
+        assert mock_manager_instance.downscale == 1
 
     def test_adaptive_threshold_passed(self, tmp_path, mock_scenedetect):
         """Should pass adaptive threshold to detector."""
@@ -266,11 +268,11 @@ class TestDetectVisualBoundariesFast:
         video_file.touch()
 
         mock_scene_start_1 = MagicMock()
-        mock_scene_start_1.get_seconds.return_value = 0.0
+        mock_scene_start_1.seconds = 0.0
         mock_scene_end_1 = MagicMock()
 
         mock_scene_start_2 = MagicMock()
-        mock_scene_start_2.get_seconds.return_value = 45.0
+        mock_scene_start_2.seconds = 45.0
         mock_scene_end_2 = MagicMock()
 
         mock_manager_instance = MagicMock()

@@ -65,7 +65,7 @@ claude mcp add claudetube -- docker run -i --rm \
 
 ## What's in the Image
 
-- **Base:** `python:3.11-slim`
+- **Base:** `python:3.14-slim`
 - **System deps:** ffmpeg (installed via apt)
 - **Python deps:** yt-dlp, faster-whisper, mcp SDK
 - **User:** Non-root `claudetube` user

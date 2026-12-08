@@ -23,13 +23,15 @@ echo "Detected OS: $OS"
 # --- Check required system dependencies ---
 MISSING=0
 
-if ! command -v python3 &>/dev/null; then
-    echo "ERROR: python3 is not installed."
-    if [[ "$OS" == "macos" ]]; then
-        echo "  Install with: brew install python3"
-    elif [[ "$OS" == "linux" ]]; then
-        echo "  Install with: sudo apt install python3 python3-venv"
+PYTHON=""
+for candidate in "$VENV_DIR/bin/python" python3.14 python3.13 python3.12 python3; do
+    if command -v "$candidate" >/dev/null && "$candidate" -c 'import sys; sys.exit(not (3,12) <= sys.version_info[:2] <= (3,14))'; then
+        PYTHON="$candidate"
+        break
     fi
+done
+if [[ -z "$PYTHON" ]]; then
+    echo "ERROR: Install Python 3.12, 3.13 or 3.14 and re-run this installer."
     MISSING=1
 fi
 
@@ -68,19 +70,19 @@ fi
 echo ""
 
 # 1. Create stable venv at ~/.claudetube/venv/
+if [[ -d "$VENV_DIR" && "$PYTHON" != "$VENV_DIR/bin/python" ]]; then
+    echo "Move the incompatible environment at $VENV_DIR aside and re-run the installer."
+    exit 1
+fi
 if [ ! -d "$VENV_DIR" ]; then
     echo "Creating Python venv at $VENV_DIR..."
-    python3 -m venv "$VENV_DIR"
+    "$PYTHON" -m venv "$VENV_DIR"
 fi
 
 # 2. Install package with MCP support into the venv
 echo "Installing Python package (with MCP support)..."
 "$VENV_DIR/bin/pip" install --upgrade pip -q
 "$VENV_DIR/bin/pip" install "$REPO_DIR[mcp]" -q
-
-# 3. Install faster-whisper (not in pyproject.toml due to heavy C++ deps)
-echo "Installing faster-whisper..."
-"$VENV_DIR/bin/pip" install faster-whisper -q
 
 echo ""
 echo "=== Installation complete ==="

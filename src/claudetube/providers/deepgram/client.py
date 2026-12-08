@@ -83,7 +83,7 @@ class DeepgramProvider(Provider, Transcriber, StreamingTranscriber):
     def _get_client(self) -> Any:
         """Lazy-load the Deepgram client."""
         if self._client is None:
-            from deepgram import DeepgramClient
+            from deepgram import AsyncDeepgramClient
 
             api_key = self._resolve_api_key()
             if not api_key:
@@ -91,7 +91,7 @@ class DeepgramProvider(Provider, Transcriber, StreamingTranscriber):
                     "DEEPGRAM_API_KEY not set. "
                     "Set the environment variable or pass api_key to the provider."
                 )
-            self._client = DeepgramClient(api_key)
+            self._client = AsyncDeepgramClient(api_key=api_key)
         return self._client
 
     async def transcribe(
@@ -125,24 +125,12 @@ class DeepgramProvider(Provider, Transcriber, StreamingTranscriber):
 
         client = self._get_client()
 
-        # Read audio file
-        with open(audio, "rb") as f:
-            audio_data = f.read()
-
-        from deepgram import PrerecordedOptions
-
-        options = PrerecordedOptions(
+        response = await client.listen.v1.media.transcribe_file(
+            request=audio.read_bytes(),
             model=model,
             diarize=diarize,
             utterances=True,
-        )
-        if language is not None:
-            options.language = language
-
-        payload = {"buffer": audio_data}
-
-        response = await client.listen.asyncprerecorded.v("1").transcribe_file(
-            payload, options
+            language=language,
         )
 
         return self._parse_response(response, language, diarize)
@@ -183,125 +171,85 @@ class DeepgramProvider(Provider, Transcriber, StreamingTranscriber):
 
         client = self._get_client()
         accumulated_text = ""
-        event_queue: asyncio.Queue[StreamingTranscriptionEvent] = asyncio.Queue()
+        if chunk_size <= 0:
+            raise ValueError("chunk_size must be positive")
 
-        from deepgram import LiveOptions, LiveTranscriptionEvents
+        async def send_audio(connection):
+            with audio.open("rb") as stream:
+                while chunk := stream.read(chunk_size):
+                    await connection.send_media(chunk)
+            await connection.send_close_stream()
 
-        def _on_transcript(_, result, **kw):
-            """Handle transcript events from Deepgram WebSocket."""
-            channel = result.channel
-            alt = channel.alternatives[0] if channel.alternatives else None
-            if alt is None or not alt.transcript:
-                return
-
-            is_final = result.is_final
-            speaker = None
-            if diarize and hasattr(alt, "words") and alt.words:
-                first_word = alt.words[0]
-                if hasattr(first_word, "speaker"):
-                    speaker = f"SPEAKER_{first_word.speaker}"
-
-            segment = TranscriptionSegment(
-                start=result.start,
-                end=result.start + result.duration,
-                text=alt.transcript,
-                confidence=alt.confidence if hasattr(alt, "confidence") else None,
-                speaker=speaker,
-            )
-
-            event_type = (
-                StreamingEventType.FINAL if is_final else StreamingEventType.PARTIAL
-            )
-            event_queue.put_nowait(
-                StreamingTranscriptionEvent(
-                    event_type=event_type,
-                    segment=segment,
-                    is_final=is_final,
-                )
-            )
-
-        def _on_error(_, error, **kw):
-            """Handle error events from Deepgram WebSocket."""
-            event_queue.put_nowait(
-                StreamingTranscriptionEvent(
-                    event_type=StreamingEventType.ERROR,
-                    error=str(error),
-                )
-            )
-
-        # Set up live connection
-        connection = client.listen.asynclive.v("1")
-        connection.on(LiveTranscriptionEvents.Transcript, _on_transcript)
-        connection.on(LiveTranscriptionEvents.Error, _on_error)
-
-        options = LiveOptions(
-            model=model,
-            diarize=diarize,
-            interim_results=True,
-            utterance_end_ms="1000",
-            vad_events=True,
-        )
-        if language is not None:
-            options.language = language
-
-        started = await connection.start(options)
-        if not started:
+        try:
+            async with client.listen.v1.connect(
+                model=model,
+                diarize="true" if diarize else "false",
+                interim_results="true",
+                utterance_end_ms="1000",
+                vad_events="true",
+                language=language,
+            ) as connection:
+                upload = asyncio.create_task(send_audio(connection))
+                responses = aiter(connection)
+                receive = asyncio.ensure_future(anext(responses))
+                try:
+                    while True:
+                        if not upload.done():
+                            await asyncio.wait(
+                                (upload, receive), return_when=asyncio.FIRST_COMPLETED
+                            )
+                        if upload.done():
+                            upload.result()
+                        try:
+                            result = await receive
+                        except StopAsyncIteration:
+                            await upload
+                            break
+                        receive = asyncio.ensure_future(anext(responses))
+                        if getattr(result, "type", None) != "Results":
+                            continue
+                        alternatives = result.channel.alternatives
+                        if not alternatives or not alternatives[0].transcript:
+                            continue
+                        alt = alternatives[0]
+                        speaker = None
+                        if diarize and alt.words:
+                            speaker = getattr(alt.words[0], "speaker", None)
+                        segment = TranscriptionSegment(
+                            start=result.start,
+                            end=result.start + result.duration,
+                            text=alt.transcript,
+                            confidence=alt.confidence,
+                            speaker=f"SPEAKER_{speaker}"
+                            if speaker is not None
+                            else None,
+                        )
+                        if result.is_final:
+                            accumulated_text = (
+                                accumulated_text + " " + segment.text
+                            ).strip()
+                        yield StreamingTranscriptionEvent(
+                            event_type=StreamingEventType.FINAL
+                            if result.is_final
+                            else StreamingEventType.PARTIAL,
+                            segment=segment,
+                            is_final=result.is_final,
+                            accumulated_text=accumulated_text
+                            if result.is_final
+                            else "",
+                        )
+                finally:
+                    upload.cancel()
+                    receive.cancel()
+                    await asyncio.gather(upload, receive, return_exceptions=True)
+        except Exception as exc:
             yield StreamingTranscriptionEvent(
-                event_type=StreamingEventType.ERROR,
-                error="Failed to start Deepgram live connection",
+                event_type=StreamingEventType.ERROR, error=str(exc)
             )
             return
 
-        # Send audio in chunks
-        try:
-            with open(audio, "rb") as f:
-                while True:
-                    chunk = f.read(chunk_size)
-                    if not chunk:
-                        break
-                    await connection.send(chunk)
-                    # Small delay to avoid overwhelming the WebSocket
-                    await asyncio.sleep(0.01)
-
-                    # Yield any queued events
-                    while not event_queue.empty():
-                        event = event_queue.get_nowait()
-                        if (
-                            event.event_type == StreamingEventType.FINAL
-                            and event.segment
-                        ):
-                            accumulated_text += (
-                                " " if accumulated_text else ""
-                            ) + event.segment.text
-                            event.accumulated_text = accumulated_text
-                        yield event
-
-            # Signal end of audio
-            await connection.finish()
-
-            # Brief wait for final events
-            await asyncio.sleep(0.5)
-
-            # Drain remaining events
-            while not event_queue.empty():
-                event = event_queue.get_nowait()
-                if event.event_type == StreamingEventType.FINAL and event.segment:
-                    accumulated_text += (
-                        " " if accumulated_text else ""
-                    ) + event.segment.text
-                    event.accumulated_text = accumulated_text
-                yield event
-
-        except Exception as exc:
-            yield StreamingTranscriptionEvent(
-                event_type=StreamingEventType.ERROR,
-                error=str(exc),
-            )
-
-        # Emit completion event
         yield StreamingTranscriptionEvent(
-            event_type=StreamingEventType.COMPLETE,
-            accumulated_text=accumulated_text,
+            event_type=StreamingEventType.COMPLETE, accumulated_text=accumulated_text
         )
 
     def _parse_response(

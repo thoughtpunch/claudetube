@@ -114,147 +114,46 @@ class TestDeepgramStreamTranscribe:
 
         provider = DeepgramProvider(api_key="test-key")
 
-        mock_connection = AsyncMock()
-        mock_connection.start = AsyncMock(return_value=True)
-        mock_connection.send = AsyncMock()
-        mock_connection.finish = AsyncMock()
-        mock_connection.on = MagicMock()
+        connection = AsyncMock()
+        client = MagicMock()
+        client.listen.v1.connect.return_value.__aenter__.return_value = connection
+        with patch.object(provider, "_get_client", return_value=client):
+            events = [event async for event in provider.stream_transcribe(audio_file)]
 
-        mock_client = MagicMock()
-        mock_client.listen.asynclive.v.return_value = mock_connection
-
-        # Mock the deepgram module imports used inside stream_transcribe
-        mock_live_options = MagicMock()
-        mock_live_events = MagicMock()
-        mock_live_events.Transcript = "Transcript"
-        mock_live_events.Error = "Error"
-
-        with (
-            patch.object(provider, "_get_client", return_value=mock_client),
-            patch.dict(
-                "sys.modules",
-                {
-                    "deepgram": MagicMock(
-                        LiveOptions=mock_live_options,
-                        LiveTranscriptionEvents=mock_live_events,
-                    ),
-                },
-            ),
-        ):
-            events: list[StreamingTranscriptionEvent] = []
-            async for event in provider.stream_transcribe(audio_file):
-                events.append(event)
-
-        # Should at least have a COMPLETE event
-        assert len(events) >= 1
-        assert events[-1].event_type == StreamingEventType.COMPLETE
+        connection.send_media.assert_awaited_once_with(audio_file.read_bytes())
+        connection.send_close_stream.assert_awaited_once_with()
+        assert [event.event_type for event in events] == [StreamingEventType.COMPLETE]
 
     @pytest.mark.asyncio
     async def test_stream_connection_failure(self, tmp_path):
-        """Failed connection should yield an ERROR event."""
-        audio_file = tmp_path / "test.mp3"
-        audio_file.write_bytes(b"\x00" * 1024)
-
+        audio = tmp_path / "test.mp3"
+        audio.touch()
         provider = DeepgramProvider(api_key="test-key")
-
-        mock_connection = AsyncMock()
-        mock_connection.start = AsyncMock(return_value=False)
-        mock_connection.on = MagicMock()
-
-        mock_client = MagicMock()
-        mock_client.listen.asynclive.v.return_value = mock_connection
-
-        mock_live_options = MagicMock()
-        mock_live_events = MagicMock()
-        mock_live_events.Transcript = "Transcript"
-        mock_live_events.Error = "Error"
-
-        with (
-            patch.object(provider, "_get_client", return_value=mock_client),
-            patch.dict(
-                "sys.modules",
-                {
-                    "deepgram": MagicMock(
-                        LiveOptions=mock_live_options,
-                        LiveTranscriptionEvents=mock_live_events,
-                    ),
-                },
-            ),
-        ):
-            events: list[StreamingTranscriptionEvent] = []
-            async for event in provider.stream_transcribe(audio_file):
-                events.append(event)
-
+        client = MagicMock()
+        client.listen.v1.connect.return_value.__aenter__.side_effect = OSError(
+            "offline"
+        )
+        with patch.object(provider, "_get_client", return_value=client):
+            events = [event async for event in provider.stream_transcribe(audio)]
         assert len(events) == 1
         assert events[0].event_type == StreamingEventType.ERROR
-        assert "Failed to start" in (events[0].error or "")
+        assert events[0].error == "offline"
 
     @pytest.mark.asyncio
     async def test_stream_accumulates_text(self, tmp_path):
-        """FINAL events should accumulate text in order."""
         audio_file = tmp_path / "test.mp3"
-        audio_file.write_bytes(b"\x00" * 100)
-
+        audio_file.write_bytes(b"audio")
         provider = DeepgramProvider(api_key="test-key")
-
-        handlers: dict[str, list] = {}
-
-        mock_connection = AsyncMock()
-        mock_connection.start = AsyncMock(return_value=True)
-        mock_connection.finish = AsyncMock()
-
-        call_count = 0
-
-        async def mock_send(data):
-            nonlocal call_count
-            call_count += 1
-            if call_count == 1:
-                # Simulate a transcript callback
-                for key, handler_list in handlers.items():
-                    if "Transcript" in str(key):
-                        for handler in handler_list:
-                            mock_result = MagicMock()
-                            mock_result.channel.alternatives = [MagicMock()]
-                            mock_result.channel.alternatives[
-                                0
-                            ].transcript = "hello world"
-                            mock_result.channel.alternatives[0].confidence = 0.95
-                            mock_result.is_final = True
-                            mock_result.start = 0.0
-                            mock_result.duration = 1.5
-                            handler(None, mock_result)
-
-        mock_connection.send = mock_send
-
-        def mock_on(event_type, handler):
-            handlers[str(event_type)] = handlers.get(str(event_type), [])
-            handlers[str(event_type)].append(handler)
-
-        mock_connection.on = mock_on
-
-        mock_client = MagicMock()
-        mock_client.listen.asynclive.v.return_value = mock_connection
-
-        mock_live_options = MagicMock()
-        mock_live_events = MagicMock()
-        mock_live_events.Transcript = "Transcript"
-        mock_live_events.Error = "Error"
-
-        with (
-            patch.object(provider, "_get_client", return_value=mock_client),
-            patch.dict(
-                "sys.modules",
-                {
-                    "deepgram": MagicMock(
-                        LiveOptions=mock_live_options,
-                        LiveTranscriptionEvents=mock_live_events,
-                    ),
-                },
-            ),
-        ):
-            events: list[StreamingTranscriptionEvent] = []
-            async for event in provider.stream_transcribe(audio_file):
-                events.append(event)
+        result = MagicMock(type="Results", is_final=True, start=0.0, duration=1.5)
+        result.channel.alternatives = [
+            MagicMock(transcript="hello world", confidence=0.95)
+        ]
+        connection = AsyncMock()
+        connection.__aiter__.return_value = [result]
+        client = MagicMock()
+        client.listen.v1.connect.return_value.__aenter__.return_value = connection
+        with patch.object(provider, "_get_client", return_value=client):
+            events = [event async for event in provider.stream_transcribe(audio_file)]
 
         final_events = [e for e in events if e.event_type == StreamingEventType.FINAL]
         complete_events = [

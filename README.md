@@ -57,7 +57,7 @@ Every other YouTube MCP tool just dumps the transcript and calls it a day. But w
 
 ### Prerequisites
 
-- **Python 3.10+**
+- **Python 3.12–3.14**
 - **ffmpeg** (system package)
   ```bash
   # macOS
@@ -244,7 +244,7 @@ claudetube uses a **provider-based architecture** with a modular design. Video d
 ```bash
 git clone https://github.com/thoughtpunch/claudetube
 cd claudetube
-python3 -m venv .venv && source .venv/bin/activate
+python3.14 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
 ```

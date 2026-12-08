@@ -13,3 +13,5 @@ venv
 *.jpg
 *.srt
 video_cache
+.beads*
+.claudetube/

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=84.2.1", "wheel>=0.48.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,8 +9,8 @@ description = "Let Claude watch YouTube videos - transcripts + on-demand frame e
 # MCP Registry identifier for server verification
 # mcp-name: io.github.dmarx/claudetube
 readme = "README.md"
-requires-python = ">=3.10"
-license = {text = "MIT"}
+requires-python = ">=3.12,<3.15"
+license = "MIT"
 authors = [
     {name = "Daniel Barrett"}
 ]
@@ -18,77 +18,76 @@ keywords = ["youtube", "video", "summarization", "whisper", "transcription"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "yt-dlp>=2026.01.15",
-    "faster-whisper>=1.0.0",
-    "pysubs2>=1.6.0",
-    "pyyaml>=6.0",
-    "scikit-learn>=1.0.0",
-    "scenedetect[opencv]>=0.6.0",
-    "numpy>=1.24.0",
-    "pydantic>=2.0.0",
-    "Pillow>=10.0.0",
-    "sqlite-vec>=0.1.6",
+    "yt-dlp>=2026.12.6",
+    "faster-whisper>=1.2.1",
+    "pysubs2>=1.9.1",
+    "pyyaml>=6.0.4",
+    "scikit-learn>=1.9.1",
+    "scenedetect>=0.7.4",
+    "numpy>=2.5.5",
+    "pydantic>=2.14.4",
+    "Pillow>=13.0.0",
+    "sqlite-vec>=0.1.9",
 ]
 
 [project.optional-dependencies]
 mcp = [
-    "mcp>=1.2.0",
+    "mcp>=2.3.0",
 ]
 ocr = [
-    "easyocr>=1.7.0",
+    "easyocr>=1.7.2",
 ]
 search = [
-    "chromadb>=0.4.0",
+    "chromadb>=1.5.9",
 ]
 embeddings = [
-    "voyageai>=0.2.0",
+    "voyageai>=0.6.1",
 ]
 embeddings-local = [
-    "sentence-transformers>=2.2.0",
-    "open-clip-torch>=2.20.0",
-    "torch>=2.0.0",
+    "sentence-transformers>=6.3.0",
+    "open-clip-torch>=4.2.2",
+    "torch>=2.15.0",
 ]
 openai = [
-    "openai>=1.0.0",
+    "openai>=3.66.0",
 ]
 anthropic = [
-    "anthropic>=0.30.0",
+    "anthropic>=2.18.0",
 ]
 google = [
-    "google-generativeai>=0.5.0",
+    "google-generativeai>=0.8.6",
 ]
 deepgram = [
-    "deepgram-sdk>=3.0.0",
+    "deepgram-sdk>=7.22.0",
 ]
 assemblyai = [
-    "assemblyai>=0.30.0",
+    "assemblyai>=1.10.15",
 ]
 ollama = [
-    "ollama>=0.3.0",
+    "ollama>=0.6.5",
 ]
 litellm = [
-    "litellm>=1.0.0",
+    "litellm>=1.112.3",
 ]
 youtube-pot = [
-    "bgutil-ytdlp-pot-provider>=1.2.0",
+    "bgutil-ytdlp-pot-provider>=2.0.2",
 ]
 all-providers = [
     "claudetube[openai,anthropic,google,deepgram,assemblyai,ollama,litellm]",
 ]
 dev = [
-    "pytest",
-    "pytest-asyncio",
-    "pytest-cov",
-    "ruff",
-    "mypy",
-    "build",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+    "mypy>=2.4.1",
+    "build>=1.6.1",
 ]
 
 [project.scripts]
@@ -98,10 +97,14 @@ claudetube-mcp = "claudetube.mcp_server:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"claudetube.db.migrations" = ["*.sql"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "deep_integration: deep integration test against real playlist (slow, requires network)",
     "integration: integration test against real provider APIs (requires API keys)",
@@ -128,7 +131,7 @@ exclude_lines = [
 
 [tool.ruff]
 line-length = 88
-target-version = "py310"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = [
@@ -140,7 +143,7 @@ select = [
     "B",      # flake8-bugbear
     "C4",     # flake8-comprehensions
     "SIM",    # flake8-simplify
-    "TCH",    # flake8-type-checking
+    "TC",    # flake8-type-checking
 ]
 ignore = [
     "E501",   # line too long (handled by formatter)
@@ -159,7 +162,7 @@ quote-style = "double"
 indent-style = "space"
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.12"
 warn_return_any = false
 warn_unused_ignores = true
 disallow_untyped_defs = false
