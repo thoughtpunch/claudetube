@@ -87,6 +87,8 @@ dev = [
     "ruff>=0.17.6",
     "mypy>=2.4.1",
     "build>=1.6.1",
+    "setuptools>=84.2.1",
+    "wheel>=0.48.0",
 ]
 
 [project.scripts]

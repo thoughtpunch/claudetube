@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -12,6 +12,7 @@ from claudetube.operations.transcribe import (
     transcribe_audio,
     transcribe_video,
 )
+from claudetube.providers.capabilities import Capability
 from claudetube.providers.types import TranscriptionResult, TranscriptionSegment
 
 # ---------------------------------------------------------------------------
@@ -367,18 +368,20 @@ class TestTranscribeVideo:
         video_dir.mkdir(parents=True)
         (video_dir / "audio.mp3").write_bytes(b"fake audio")
 
-        mock_provider = _make_transcriber(_make_result(provider="whisper-local"))
-
-        with patch("claudetube.providers.get_provider") as mock_get:
-            mock_get.return_value = mock_provider
-
+        with patch(
+            "claudetube.providers.router.ProviderRouter.call_with_fallback",
+            new_callable=AsyncMock,
+            return_value=_make_result(provider="whisper-local"),
+        ) as routed:
             result = await transcribe_video(
-                "abc123",
-                whisper_model="small",
-                output_base=tmp_path,
+                "abc123", whisper_model="small", output_base=tmp_path
             )
-
-        mock_get.assert_called_once_with("whisper-local", model_size="small")
+        routed.assert_awaited_once()
+        assert routed.await_args.args == (
+            Capability.TRANSCRIBE,
+            "transcribe",
+            video_dir / "audio.mp3",
+        )
         assert result["success"] is True
 
     @pytest.mark.asyncio
@@ -490,16 +493,27 @@ class TestTranscribeVideo:
 async def test_configured_transcriber_runs_from_synchronous_processor(tmp_path):
     from claudetube.providers.config import ProvidersConfig
 
-    provider = _make_transcriber(_make_result("custom-speech"))
+    provider = MagicMock()
+    provider.transcribe = AsyncMock(return_value=_make_result("custom-speech"))
+    primary = MagicMock()
+    primary.transcribe = AsyncMock(side_effect=RuntimeError("service unavailable"))
     config = ProvidersConfig(
-        transcription_provider="custom-speech", whisper_local_language="es"
+        transcription_provider="primary-speech",
+        transcription_fallbacks=["custom-speech"],
+        whisper_local_language="es",
     )
     with (
         patch("claudetube.providers.config.get_providers_config", return_value=config),
-        patch("claudetube.operations.factory.get_factory") as factory,
+        patch(
+            "claudetube.providers.registry.get_provider",
+            side_effect=lambda name, **opts: {
+                "primary-speech": primary,
+                "custom-speech": provider,
+            }[name],
+        ),
     ):
-        factory.return_value.get_transcriber.return_value = provider
         result = transcribe_audio(tmp_path / "sample.wav")
+    primary.transcribe.assert_awaited_once()
     provider.transcribe.assert_awaited_once_with(tmp_path / "sample.wav", language="es")
     assert result["source"] == "custom-speech"
     assert result["txt"] == "Hello world" and "00:00:01,500" in result["srt"]

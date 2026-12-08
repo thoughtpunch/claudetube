@@ -237,7 +237,7 @@ Examples:
     ee_parser.add_argument(
         "--provider",
         default=None,
-        help="Override AI provider (e.g., anthropic, openai, claude-code)",
+        help="Select a configured adapter, the MCP host, or a qualified provider/model ID",
     )
     ee_parser.add_argument("-o", "--output", type=Path, help="Output directory")
 

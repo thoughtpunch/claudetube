@@ -169,10 +169,10 @@ Set which provider to use for each capability:
 providers:
   preferences:
     transcription: whisper-local  # whisper-local, openai, deepgram, assemblyai
-    vision: host           # host, anthropic, openai, google, ollama
-    video: google                 # google (only Gemini supports native video)
-    reasoning: host        # host, anthropic, openai, google, ollama
-    embedding: voyage             # voyage, local-embedder
+    vision: host           # host, anthropic, openai, google, ollama, litellm
+    video: google                 # google or an installed native-video adapter
+    reasoning: host        # host, anthropic, openai, google, ollama, litellm
+    embedding: voyage             # voyage, local-embedder, litellm
 ```
 
 ### Fallback Chains
@@ -245,7 +245,7 @@ youtube:
   cookies_from_browser: "firefox"
 
   # Or: Netscape-format cookie file exported from browser
-  cookies_file: "~/.config/claudetube/youtube-cookies.txt"
+  cookies_file: "~/.claudetube/youtube-cookies.txt"
 
   # Manual PO token (expires ~12hr)
   po_token: "mweb.gvs+TOKEN_VALUE"

@@ -74,7 +74,7 @@ youtube:
   # Option 2: Use a Netscape-format cookies.txt file
   # Export from browser using extensions like "Get cookies.txt" or "cookies.txt"
   #
-  # cookies_file: ~/.config/claudetube/youtube-cookies.txt
+  # cookies_file: ~/.claudetube/youtube-cookies.txt
 
   # ┌──────────────────────────────────────────────────────────────────────────┐
   # │ PO TOKEN (Proof of Origin)                                               │
@@ -195,7 +195,7 @@ providers:
   preferences:
     transcription: whisper-local    # Free, runs locally (default)
     vision: host             # Uses the current MCP client model
-    video: google                   # Only Gemini supports native video
+    video: google                   # Choose a native-video adapter
     reasoning: host          # Uses the current MCP client model
     embedding: voyage               # High-quality semantic embeddings
 
@@ -246,7 +246,7 @@ providers:
 # assemblyai     |     ✓      |        |       |        |       | $
 # host    |            |   ✓    |       |   ✓    |       | Free*
 # ollama         |            |   ✓    |       |   ✓    |       | Free
-# litellm        |            |   ✓    |       |   ✓    |       | Varies
+# litellm        |            |   ✓    |       |   ✓    |   ✓   | Varies
 # voyage         |            |        |       |        |   ✓   | $
 # local-embedder |            |        |       |        |   ✓   | Free
 #

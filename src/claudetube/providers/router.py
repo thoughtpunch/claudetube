@@ -533,7 +533,7 @@ class ProviderRouter:
         raise NoProviderError(
             Capability.REASON,
             "No reasoning provider with structured output support is available. "
-            "Configure a provider (anthropic, openai, or google) in .claudetube/config.yaml.",
+            "Configure a provider that supports structured reasoning in .claudetube/config.yaml.",
         )
 
     def get_embedder(self) -> Embedder:

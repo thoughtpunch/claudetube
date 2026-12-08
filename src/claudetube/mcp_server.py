@@ -51,6 +51,16 @@ TRANSCRIPT_INLINE_CAP = 50_000
 mcp = MCPServer("claudetube")
 
 
+def _provider_override(name: str):
+    """Expose invalid or unavailable provider overrides as actionable MCP errors."""
+    from claudetube.providers import get_provider
+
+    try:
+        return get_provider(name)
+    except (ImportError, ValueError, TypeError) as exc:
+        raise ToolError(f"Cannot load provider {name!r}: {exc}") from exc
+
+
 def _resolve_cache_dir(video_id: str) -> "Path":
     """Resolve a video_id to its cache directory using the resolution chain.
 
@@ -460,15 +470,13 @@ async def transcribe_video(
     """
     transcriber = None
     if provider:
-        from claudetube.providers import get_provider
+        from claudetube.providers.base import Transcriber
 
-        transcriber = get_provider(provider)
-    else:
-        try:
-            factory = get_factory()
-            transcriber = factory.get_transcriber(model_size=whisper_model)
-        except (RuntimeError, ImportError):
-            pass  # Fall back to default in _transcribe_video
+        transcriber = _provider_override(provider)
+        if not isinstance(transcriber, Transcriber) or not transcriber.info.can(
+            Capability.TRANSCRIBE
+        ):
+            raise ToolError(f"Provider {provider!r} does not support transcription")
 
     result = await _transcribe_video(
         video_id_or_url,
@@ -898,10 +906,14 @@ async def generate_visual_transcripts(
 
     vision_analyzer = None
     if provider:
-        from claudetube.providers import get_provider
+        from claudetube.providers.base import VisionAnalyzer
 
-        vision_analyzer = get_provider(provider)
-        if not vision_analyzer.info.supports_structured_output:
+        vision_analyzer = _provider_override(provider)
+        if (
+            not isinstance(vision_analyzer, VisionAnalyzer)
+            or not vision_analyzer.info.can(Capability.VISION)
+            or not vision_analyzer.info.supports_structured_output
+        ):
             return json.dumps(
                 {
                     "error": f"Provider {provider!r} cannot return a structured scene description. Use get_frame_image to inspect a frame in your client."
@@ -964,15 +976,18 @@ async def extract_entities_tool(
     vision_analyzer = None
     reasoner = None
     if provider:
-        from claudetube.providers import get_provider as _get_provider
         from claudetube.providers.base import Reasoner as ReasonerProto
         from claudetube.providers.base import VisionAnalyzer as VisionProto
 
-        p = _get_provider(provider)
+        p = _provider_override(provider)
         if isinstance(p, VisionProto):
             vision_analyzer = p
         if isinstance(p, ReasonerProto):
             reasoner = p
+        if vision_analyzer is None and reasoner is None:
+            raise ToolError(
+                f"Provider {provider!r} does not support vision or reasoning"
+            )
     else:
         try:
             factory = get_factory()
@@ -1060,21 +1075,21 @@ async def track_people_tool(
     video_analyzer = None
     vision_analyzer = None
     if provider:
-        from claudetube.providers import get_provider
         from claudetube.providers.base import VideoAnalyzer, VisionAnalyzer
 
-        p = get_provider(provider)
+        p = _provider_override(provider)
         if isinstance(p, VideoAnalyzer):
             video_analyzer = p
         if isinstance(p, VisionAnalyzer):
             vision_analyzer = p
-    else:
-        try:
-            factory = get_factory()
-            video_analyzer = factory.get_video_analyzer()
-            vision_analyzer = factory.get_vision_analyzer()
-        except (RuntimeError, ImportError):
-            pass
+        if video_analyzer is None and vision_analyzer is None:
+            raise ToolError(f"Provider {provider!r} does not support video or vision")
+        if not p.info.supports_structured_output:
+            return json.dumps(
+                {
+                    "error": f"Provider {provider!r} cannot return structured person tracking data. Inspect frames using get_frame_image."
+                }
+            )
 
     result = await asyncio.to_thread(
         track_people,
@@ -3700,7 +3715,14 @@ async def playlist_bookmarks_tool(
 
 def main():
     """Entry point for the claudetube-mcp command."""
-    mcp.run()
+    # Flush each line while the SDK still owns the stdout file descriptor.
+    sys.stdout.reconfigure(line_buffering=True)
+    try:
+        mcp.run()
+    finally:
+        # The SDK restores stdout when stdio closes. SDK shutdown handlers may
+        # still log after that point, when the client is draining its pipe.
+        sys.stdout = sys.stderr
 
 
 if __name__ == "__main__":

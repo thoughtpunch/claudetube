@@ -107,6 +107,16 @@ async def test_local_video_transcript_and_frames_survive_restart(server, sample_
         assert base64.b64decode(image.content[0].data).startswith(
             bytes.fromhex("ffd8ff")
         )
+        for name, arguments in (
+            ("transcribe_video", {"video_id_or_url": video_id}),
+            ("generate_visual_transcripts", {"video_id": video_id}),
+            ("extract_entities_tool", {"video_id": video_id}),
+            ("track_people_tool", {"video_id": video_id}),
+        ):
+            bad = await client.call_tool(
+                name, {**arguments, "provider": "missing-test-provider"}
+            )
+            assert bad.is_error and "Unknown provider" in bad.content[0].text
         for tool in ("get_frames", "get_hq_frames"):
             frames = await call(
                 client,
@@ -151,13 +161,19 @@ def test_cli_processes_local_media(server, sample_video):
 
 
 @pytest.mark.skipif(find_spec("litellm") is None, reason="requires the LiteLLM extra")
-async def test_custom_vision_endpoint_over_stdio(server, sample_video, tmp_path):
+async def test_custom_vision_endpoint_over_stdio(
+    server, sample_video, tmp_path, caplog
+):
     requests = []
+    reject_requests = False
 
     class Endpoint(BaseHTTPRequestHandler):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             requests.append((self.path, self.headers["Authorization"], body))
+            if reject_requests:
+                self.send_error(401, "Invalid test key")
+                return
             response = json.dumps(
                 {
                     "id": "chatcmpl-test",
@@ -211,8 +227,16 @@ async def test_custom_vision_endpoint_over_stdio(server, sample_video, tmp_path)
                     video_id_or_url=video["video_id"],
                     timestamp=1,
                 )
+                reject_requests = True
+                await client.call_tool(
+                    "describe_moment",
+                    {"video_id_or_url": video["video_id"], "timestamp": 0},
+                )
+                assert (await client.list_tools()).tools
+            assert "Failed to parse JSONRPC" not in caplog.text
             assert answer["description"] == "A blue test frame.", answer
-            path, authorization, body = requests[-1]
+            path, authorization, body = requests[0]
+            assert len(requests) >= 2
             assert (path, authorization, body["model"]) == (
                 "/v1/chat/completions",
                 "Bearer local-test-key",

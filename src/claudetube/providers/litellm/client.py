@@ -30,6 +30,7 @@ import json
 import logging
 import mimetypes
 import os
+from importlib.util import find_spec
 from typing import TYPE_CHECKING, Any
 
 from claudetube.providers.base import Provider, Reasoner, VisionAnalyzer
@@ -97,11 +98,7 @@ class LitellmProvider(Provider, Reasoner, VisionAnalyzer):
         LiteLLM handles API key resolution internally based on the model
         string, so we only check for the package being importable.
         """
-        try:
-            import litellm  # noqa: F401
-        except ImportError:
-            return False
-        return True
+        return find_spec("litellm") is not None
 
     def _resolve_api_key(self) -> str | None:
         """Resolve API key from init arg or environment."""
@@ -115,11 +112,13 @@ class LitellmProvider(Provider, Reasoner, VisionAnalyzer):
         """Embed scene or query text using the selected LiteLLM embedding deployment."""
         import litellm
 
+        if key := self._resolve_api_key():
+            kwargs["api_key"] = key
+        if self._api_base:
+            kwargs["api_base"] = self._api_base
         response = await litellm.aembedding(
             model=kwargs.pop("model", self._model),
             input=[text],
-            api_key=self._resolve_api_key(),
-            api_base=self._api_base,
             **kwargs,
         )
         return list(response.data[0]["embedding"])

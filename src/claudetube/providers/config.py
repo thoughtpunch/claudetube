@@ -44,7 +44,16 @@ ENV_VAR_PATTERN = re.compile(r"\$\{([^}]+)\}")
 
 # Known provider names that have dedicated config fields (API-key providers)
 _KNOWN_PROVIDERS = frozenset(
-    {"openai", "anthropic", "google", "deepgram", "assemblyai", "voyage", "litellm"}
+    {
+        "openai",
+        "anthropic",
+        "google",
+        "deepgram",
+        "assemblyai",
+        "voyage",
+        "litellm",
+        "ollama",
+    }
 )
 
 # All valid provider names (including local/built-in)
@@ -70,7 +79,7 @@ _VALID_WHISPER_MODELS = frozenset({"tiny", "base", "small", "medium", "large"})
 
 # Valid top-level keys in the providers section
 _VALID_PROVIDERS_KEYS = _KNOWN_PROVIDERS | frozenset(
-    {"local", "preferences", "fallbacks"}
+    {"local", "preferences", "fallbacks", "parallel_fallback"}
 )
 
 # Maps capability name to the Capability enum member name
@@ -183,12 +192,16 @@ class ProvidersConfig:
             options["model"] = provider.model
         if provider and provider.api_key:
             options["api_key"] = provider.api_key
-        if canonical == "ollama" and self.ollama_model != "llava:13b":
-            options.update(
-                vision_model=self.ollama_model, reason_model=self.ollama_model
-            )
-        if canonical == "whisper-local" and self.whisper_local_model != "small":
-            options["model_size"] = self.whisper_local_model
+        if canonical == "ollama":
+            model = options.pop("model", None) or self.ollama_model
+            if model != "llava:13b" or (provider and provider.model):
+                options.setdefault("vision_model", model)
+                options.setdefault("reason_model", model)
+        if canonical == "whisper-local":
+            if self.whisper_local_model != "small":
+                options["model_size"] = self.whisper_local_model
+            if self.whisper_local_language != "en":
+                options["language"] = self.whisper_local_language
         return options
 
     def get_provider_config(self, name: str) -> ProviderConfig:
@@ -316,7 +329,9 @@ def _resolve_provider_name(name: str) -> str:
     return _resolve_name(name)
 
 
-def _check_provider_capability(provider_name: str, capability_name: str) -> str | None:
+def _check_provider_capability(
+    provider_name: str, capability_name: str, plugin_config: dict | None
+) -> str | None:
     """Check if a provider supports a capability.
 
     Returns an error message if the provider doesn't support the capability,
@@ -331,6 +346,23 @@ def _check_provider_capability(provider_name: str, capability_name: str) -> str 
 
         canonical = _resolve_provider_name(provider_name)
         info = PROVIDER_INFO.get(canonical)
+        if (
+            info is None
+            and plugin_config is not None
+            and canonical in provider_plugins()
+        ):
+            from claudetube.providers.registry import get_provider
+
+            raw = plugin_config.get(canonical, {})
+            if not isinstance(raw, dict):
+                return None
+            options = ProvidersConfig(
+                providers={canonical: _load_single_provider_config(raw)}
+            ).provider_options(canonical)
+            try:
+                info = get_provider(canonical, **options).info
+            except (ImportError, ValueError, TypeError) as exc:
+                return f"Could not inspect provider {canonical!r}: {exc}"
         if info is None:
             return None
 
@@ -348,6 +380,8 @@ def _check_provider_capability(provider_name: str, capability_name: str) -> str 
 
 def validate_providers_config(
     config_dict: dict | None = None,
+    *,
+    inspect_plugins: bool = True,
 ) -> ConfigValidationResult:
     """Validate a providers configuration dict.
 
@@ -482,7 +516,9 @@ def validate_providers_config(
                     continue
 
                 # Check capability match
-                cap_err = _check_provider_capability(canonical, cap_name)
+                cap_err = _check_provider_capability(
+                    canonical, cap_name, providers_section if inspect_plugins else None
+                )
                 if cap_err:
                     result.warnings.append(f"Preference '{pref_key}': {cap_err}")
 
@@ -524,7 +560,11 @@ def validate_providers_config(
                             f"Known providers: {', '.join(sorted(known_providers))}"
                         )
                     else:
-                        cap_err = _check_provider_capability(canonical, cap_name)
+                        cap_err = _check_provider_capability(
+                            canonical,
+                            cap_name,
+                            providers_section if inspect_plugins else None,
+                        )
                         if cap_err:
                             result.warnings.append(
                                 f"Fallback chain '{fb_key}': {cap_err}"
@@ -550,7 +590,7 @@ def load_providers_config(config_dict: dict | None = None) -> ProvidersConfig:
         config_dict = {}
 
     # Validate and log issues
-    validation = validate_providers_config(config_dict)
+    validation = validate_providers_config(config_dict, inspect_plugins=False)
     for error in validation.errors:
         logger.error("Config error: %s", error)
     for warning in validation.warnings:

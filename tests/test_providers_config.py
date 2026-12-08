@@ -958,6 +958,16 @@ def test_installed_provider_entry_point_respects_yaml(tmp_path, monkeypatch):
             }
         }
         assert not validate_providers_config(raw).warnings
+        invalid = {
+            "providers": {
+                **raw["providers"],
+                "preferences": {"vision": "custom-inference"},
+            }
+        }
+        assert any(
+            "does not support vision" in message
+            for message in validate_providers_config(invalid).warnings
+        )
         config = load_providers_config(raw)
         monkeypatch.setattr(
             "claudetube.providers.config.get_providers_config", lambda: config

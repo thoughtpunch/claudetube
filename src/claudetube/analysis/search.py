@@ -14,11 +14,13 @@ Architecture: Cheap First, Expensive Last
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+from claudetube.cache.manager import CacheManager
+from claudetube.utils.asyncio import run_sync
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -244,12 +246,7 @@ def _search_vec(
         List of SearchMoment objects sorted by similarity.
     """
     try:
-        from claudetube.config.loader import get_cache_dir
-
-        if cache_dir is None:
-            cache_dir = get_cache_dir()
-
-        video_cache_dir = cache_dir / video_id
+        video_cache_dir = CacheManager(cache_dir).get_cache_dir(video_id)
 
         from claudetube.analysis.vector_index import (
             has_vector_index,
@@ -374,11 +371,7 @@ def unified_search(
 
     # If no results from either, try fallback in-memory search
     if not fts_results and not vec_results:
-        from claudetube.config.loader import get_cache_dir
-
-        if cache_dir is None:
-            cache_dir = get_cache_dir()
-        video_cache_dir = cache_dir / video_id
+        video_cache_dir = CacheManager(cache_dir).get_cache_dir(video_id)
         return _search_transcript_text_memory(video_cache_dir, query, top_k)
 
     # Merge and blend
@@ -731,14 +724,8 @@ def find_moments(
     """
     from claudetube.analysis.vector_index import has_vector_index
     from claudetube.cache.scenes import has_scenes
-    from claudetube.config.loader import get_cache_dir
 
-    # Resolve cache directory
-    if cache_dir is None:
-        cache_dir = get_cache_dir()
-        video_cache_dir = cache_dir / video_id
-    else:
-        video_cache_dir = cache_dir / video_id
+    video_cache_dir = CacheManager(cache_dir).get_cache_dir(video_id)
 
     if not video_cache_dir.exists():
         raise FileNotFoundError(
@@ -756,15 +743,9 @@ def find_moments(
     expanded_queries: list[str] = []
     if reasoner is not None:
         try:
-            expanded_queries = asyncio.get_event_loop().run_until_complete(
-                expand_query(query, reasoner)
-            )
-        except RuntimeError:
-            # No event loop or already running — try creating one
-            try:
-                expanded_queries = asyncio.run(expand_query(query, reasoner))
-            except Exception as e:
-                logger.warning("Query expansion failed: %s", e)
+            expanded_queries = run_sync(expand_query(query, reasoner))
+        except Exception as e:
+            logger.warning("Query expansion failed: %s", e)
 
     # Strategy selection
     if strategy == "text":

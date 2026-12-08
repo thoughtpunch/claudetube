@@ -1060,6 +1060,8 @@ def print_summary(ctx: RunContext):
         size = sum(f.stat().st_size for f in CACHE_DIR.rglob("*") if f.is_file())
         ctx.log(f"  Cache size: {size / 1024 / 1024:.1f}MB at {CACHE_DIR}")
 
+    return grand_fail + grand_error
+
 
 # ===========================================================================
 # Main
@@ -1111,11 +1113,11 @@ def main():
 
     # Final save & summary
     _save_results(ctx, phase2_results)
-    print_summary(ctx)
+    return int(print_summary(ctx) > 0)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
 
 
 # ---------------------------------------------------------------------------

@@ -91,12 +91,14 @@ class TestIsAvailable:
     """Tests for is_available() behavior."""
 
     def test_available_with_sdk(self):
-        with patch.dict("sys.modules", {"litellm": MagicMock()}):
+        with patch(
+            "claudetube.providers.litellm.client.find_spec", return_value=object()
+        ):
             provider = LitellmProvider()
             assert provider.is_available() is True
 
     def test_not_available_without_sdk(self):
-        with patch.dict("sys.modules", {"litellm": None}):
+        with patch("claudetube.providers.litellm.client.find_spec", return_value=None):
             provider = LitellmProvider()
             assert provider.is_available() is False
 

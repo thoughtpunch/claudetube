@@ -267,6 +267,8 @@ class PersonTrackingOperation:
         )
 
         data = result if isinstance(result, dict) else json.loads(result)
+        if not isinstance(data, dict) or not isinstance(data.get("people"), list):
+            raise ValueError("The video provider did not return a people list")
         return self._parse_tracking_result(data, method="video_analyzer")
 
     async def _track_with_vision(
@@ -291,6 +293,7 @@ class PersonTrackingOperation:
 
         schema = get_person_tracking_result_model()
         all_people: dict[str, PersonTrack] = {}
+        analyzed = False
 
         for scene in scenes:
             keyframes = list_scene_keyframes(cache_dir, scene.scene_id)
@@ -310,6 +313,9 @@ class PersonTrackingOperation:
                 continue
 
             data = result if isinstance(result, dict) else json.loads(result)
+            if not isinstance(data, dict) or not isinstance(data.get("people"), list):
+                continue
+            analyzed = True
             scene_data = self._parse_tracking_result(data, method="vision_analyzer")
 
             # Merge people by description similarity
@@ -327,7 +333,7 @@ class PersonTrackingOperation:
 
         return PeopleTrackingData(
             video_id="",
-            method="vision_analyzer",
+            method="vision_analyzer" if analyzed else "none",
             people=people,
         )
 
@@ -743,7 +749,10 @@ def track_people(
                 f"People tracking: loaded from cache ({data.get('people_count', 0)} people)",
                 t0,
             )
-            return data
+            # Older releases marked skipped host analyses complete. Recompute
+            # ambiguous empty results once after upgrading.
+            if data.get("people_count") or data.get("analysis_complete") is True:
+                return data
         except json.JSONDecodeError:
             pass  # Re-generate if cached data is invalid
 
@@ -803,6 +812,16 @@ def track_people(
 
     # Save to cache
     result = tracking_data.to_dict()
+    if not tracking_data.people and tracking_data.method in {
+        "none",
+        "visual_transcript",
+    }:
+        result["analysis_complete"] = False
+        result["note"] = (
+            "No structured person analysis was available. Inspect frames with get_frame_image or configure a vision provider."
+        )
+        return result
+    result["analysis_complete"] = True
     people_path.write_text(json.dumps(result, indent=2))
 
     # Update state.json
@@ -849,6 +868,12 @@ def get_people_tracking(
 
     try:
         data = json.loads(people_path.read_text())
+        if not data.get("people_count") and data.get("analysis_complete") is not True:
+            return {
+                "error": "Unverified empty tracking result. Run track_people again.",
+                "video_id": video_id,
+                "analysis_complete": False,
+            }
         return data
     except json.JSONDecodeError:
         return {"error": "Invalid people.json", "video_id": video_id}

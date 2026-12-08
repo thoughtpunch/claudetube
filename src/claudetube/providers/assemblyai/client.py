@@ -50,7 +50,8 @@ class AssemblyAIProvider(Provider, Transcriber):
         api_key: AssemblyAI API key. Defaults to ASSEMBLYAI_API_KEY env var.
     """
 
-    def __init__(self, api_key: str | None = None):
+    def __init__(self, api_key: str | None = None, model: str | None = None):
+        self._model = model
         self._api_key = api_key
         self._client: Any = None
 
@@ -136,6 +137,8 @@ class AssemblyAIProvider(Provider, Transcriber):
             "auto_chapters": auto_chapters,
             "sentiment_analysis": sentiment_analysis,
         }
+        if model := kwargs.get("model", self._model):
+            config_kwargs["speech_models"] = [model]
         if language is not None:
             config_kwargs["language_code"] = language
 

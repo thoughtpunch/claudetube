@@ -20,7 +20,7 @@ from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
 
-from claudetube.cache.scenes import SceneBoundary
+from claudetube.cache.scenes import SceneBoundary, get_visual_json_path
 from claudetube.operations.person_tracking import (
     FRAME_PERSON_TRACKING_PROMPT,
     VIDEO_PERSON_TRACKING_PROMPT,
@@ -862,6 +862,9 @@ class TestTrackPeopleIntegration:
             )
         )
 
+        visual = get_visual_json_path(cache_dir, 0)
+        visual.parent.mkdir(parents=True, exist_ok=True)
+        visual.write_text(json.dumps({"people": ["Presenter"]}))
         track_people(video_id=video_id, output_base=tmp_path)
 
         people_path = get_people_json_path(cache_dir)
@@ -892,6 +895,9 @@ class TestTrackPeopleIntegration:
         state_file = cache_dir / "state.json"
         state_file.write_text(json.dumps({"video_id": video_id}))
 
+        visual = get_visual_json_path(cache_dir, 0)
+        visual.parent.mkdir(parents=True, exist_ok=True)
+        visual.write_text(json.dumps({"people": ["Presenter"]}))
         track_people(video_id=video_id, output_base=tmp_path)
 
         state = json.loads(state_file.read_text())

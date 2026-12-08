@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 
     from claudetube.providers.base import Transcriber
 
+from claudetube.providers.router import NoProviderError
+
 logger = logging.getLogger(__name__)
 
 
@@ -57,6 +59,27 @@ def _map_provider_to_db(provider: str) -> str:
     return mapping.get(provider.lower(), "manual")
 
 
+class _ConfiguredTranscriber:
+    """Apply the user's transcription preference and runtime fallbacks."""
+
+    def __init__(self, whisper_model: str):
+        from dataclasses import replace
+
+        from claudetube.providers.config import get_providers_config
+        from claudetube.providers.router import ProviderRouter
+
+        self.router = ProviderRouter(
+            replace(get_providers_config(), whisper_local_model=whisper_model)
+        )
+
+    async def transcribe(self, audio: Path, language: str | None = None, **kwargs):
+        from claudetube.providers.capabilities import Capability
+
+        return await self.router.call_with_fallback(
+            Capability.TRANSCRIBE, "transcribe", audio, language=language, **kwargs
+        )
+
+
 def transcribe_audio(
     audio_path: Path,
     model_size: str = "tiny",
@@ -77,17 +100,20 @@ def transcribe_audio(
     from claudetube.providers.registry import _resolve_name
 
     config = get_providers_config()
-    if _resolve_name(config.transcription_provider) == "whisper-local":
+    ordered = [config.transcription_provider, *config.transcription_fallbacks]
+    if all(_resolve_name(name) == "whisper-local" for name in ordered):
+        if config.whisper_local_language != "en":
+            return WhisperTool(model_size=model_size).transcribe(
+                audio_path, language=config.whisper_local_language
+            )
         return WhisperTool(model_size=model_size).transcribe(audio_path)
 
-    from claudetube.operations.factory import get_factory
     from claudetube.utils.asyncio import run_sync
 
-    transcriber = get_factory().get_transcriber(model_size=model_size)
-    if transcriber is None:
-        raise RuntimeError("No configured transcription provider is available")
     result = run_sync(
-        transcriber.transcribe(audio_path, language=config.whisper_local_language)
+        _ConfiguredTranscriber(model_size).transcribe(
+            audio_path, language=config.whisper_local_language
+        )
     )
     source = result.provider or config.transcription_provider
     return {
@@ -372,9 +398,7 @@ async def transcribe_video(
 
     # Get or create transcriber
     if transcriber is None:
-        from claudetube.providers import get_provider
-
-        transcriber = get_provider("whisper-local", model_size=whisper_model)
+        transcriber = _ConfiguredTranscriber(whisper_model)
 
     # Determine language: video's declared language > config default > "en"
     # (state was already fetched above)
@@ -395,7 +419,7 @@ async def transcribe_video(
         result = await op.execute(
             video_id, audio_path, language=language, cache_dir=output_base
         )
-    except (TranscriptionError, FileNotFoundError) as e:
+    except (TranscriptionError, FileNotFoundError, NoProviderError) as e:
         return {
             "success": False,
             "video_id": video_id,

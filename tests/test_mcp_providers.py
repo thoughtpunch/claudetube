@@ -126,18 +126,12 @@ class TestTranscribeVideoProvider:
     """Tests for transcribe_video provider override."""
 
     @pytest.mark.asyncio
-    async def test_default_uses_factory(self, cache_dir):
+    async def test_default_uses_configured_operation(self, cache_dir):
         from claudetube.mcp_server import transcribe_video
 
-        mock_transcriber = MagicMock()
-
-        with (
-            patch("claudetube.mcp_server.get_factory") as mock_factory,
-            patch(
-                "claudetube.mcp_server._transcribe_video", new_callable=AsyncMock
-            ) as mock_tv,
-        ):
-            mock_factory.return_value.get_transcriber.return_value = mock_transcriber
+        with patch(
+            "claudetube.mcp_server._transcribe_video", new_callable=AsyncMock
+        ) as mock_tv:
             mock_tv.return_value = {
                 "success": True,
                 "video_id": "test",
@@ -152,13 +146,14 @@ class TestTranscribeVideoProvider:
 
             mock_tv.assert_called_once()
             call_kwargs = mock_tv.call_args[1]
-            assert call_kwargs["transcriber"] is mock_transcriber
+            assert call_kwargs["transcriber"] is None
 
     @pytest.mark.asyncio
     async def test_provider_override(self, cache_dir):
         from claudetube.mcp_server import transcribe_video
+        from claudetube.providers.openai.client import OpenaiProvider
 
-        mock_provider = MagicMock()
+        mock_provider = OpenaiProvider()
 
         with (
             patch(
@@ -203,7 +198,9 @@ class TestVisualTranscriptsProvider:
         video_dir.mkdir()
         (video_dir / "state.json").write_text(json.dumps({"video_id": "test123"}))
 
-        mock_provider = MagicMock()
+        from claudetube.providers.anthropic.client import AnthropicProvider
+
+        mock_provider = AnthropicProvider()
 
         with (
             patch(
@@ -234,14 +231,14 @@ class TestTrackPeopleProvider:
         import json
 
         from claudetube.mcp_server import track_people_tool
-        from claudetube.providers.base import VisionAnalyzer
+        from claudetube.providers.anthropic.client import AnthropicProvider
 
         # Create mock video in cache
         video_dir = cache_dir / "test123"
         video_dir.mkdir()
         (video_dir / "state.json").write_text(json.dumps({"video_id": "test123"}))
 
-        mock_provider = MagicMock(spec=VisionAnalyzer)
+        mock_provider = AnthropicProvider()
 
         with (
             patch(
