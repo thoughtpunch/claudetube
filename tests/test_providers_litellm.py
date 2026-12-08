@@ -418,3 +418,17 @@ async def test_embed_uses_configured_model_and_endpoint():
         api_key="local",
         api_base="http://localhost/v1",
     )
+
+
+def test_qualified_model_uses_vendor_auth_independently_of_proxy(monkeypatch):
+    from claudetube.providers.registry import get_provider
+
+    monkeypatch.setenv("LITELLM_API_KEY", "proxy-token")
+    assert get_provider("litellm")._resolve_api_key() == "proxy-token"
+    assert get_provider("vendor/Exact-Deployment")._resolve_api_key() is None
+    assert (
+        get_provider(
+            "vendor/Exact-Deployment", api_key="vendor-token"
+        )._resolve_api_key()
+        == "vendor-token"
+    )

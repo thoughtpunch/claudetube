@@ -79,9 +79,11 @@ class LitellmProvider(Provider, Reasoner, VisionAnalyzer):
         api_key: str | None = None,
         api_base: str | None = None,
         max_tokens: int = 1024,
+        use_proxy_key: bool = True,
     ):
         self._model = model
         self._api_key = api_key
+        self._use_proxy_key = use_proxy_key
         self._api_base = api_base
         self._max_tokens = max_tokens
 
@@ -103,7 +105,9 @@ class LitellmProvider(Provider, Reasoner, VisionAnalyzer):
 
     def _resolve_api_key(self) -> str | None:
         """Resolve API key from init arg or environment."""
-        return self._api_key or os.environ.get("LITELLM_API_KEY")
+        return self._api_key or (
+            os.environ.get("LITELLM_API_KEY") if self._use_proxy_key else None
+        )
 
     async def embed(
         self, text: str, images: list[Path] | None = None, **kwargs

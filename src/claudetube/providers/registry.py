@@ -241,6 +241,7 @@ def get_provider(name: str, **kwargs) -> Provider:
     canonical = _resolve_name(name)
     if is_model_reference(name):
         kwargs.setdefault("model", name.strip())
+        kwargs.setdefault("use_proxy_key", False)
 
     # Check cache (only if no kwargs - kwargs might change config)
     cache_key = canonical if not kwargs else None
