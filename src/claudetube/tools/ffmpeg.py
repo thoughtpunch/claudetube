@@ -120,7 +120,7 @@ class FFmpegTool(VideoTool):
         video_path: Path,
         output_path: Path,
         timestamp: float,
-        width: int = 480,
+        width: int | None = 480,
         jpeg_quality: int = 5,
     ) -> Path | None:
         """Extract a single frame from video.
@@ -142,8 +142,7 @@ class FFmpegTool(VideoTool):
             str(video_path),
             "-vframes",
             "1",
-            "-vf",
-            f"scale={width}:-1",
+            *(["-vf", f"scale={width}:-1"] if width is not None else []),
             "-q:v",
             str(jpeg_quality),
             "-y",

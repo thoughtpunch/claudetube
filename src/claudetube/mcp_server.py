@@ -38,6 +38,7 @@ from claudetube.operations.extract_frames import (
 )
 from claudetube.operations.factory import get_factory
 from claudetube.operations.processor import process_local_video, process_video
+from claudetube.operations.storyboard import Crop, cropped_frame, storyboard
 from claudetube.operations.transcribe import transcribe_video as _transcribe_video
 from claudetube.operations.watch import watch_video
 from claudetube.parsing.utils import extract_video_id
@@ -359,12 +360,20 @@ async def get_frames(
 
 @mcp.tool()
 async def get_frame_image(
-    video_id_or_url: str, timestamp: float, quality: str = "medium"
+    video_id_or_url: str,
+    timestamp: float,
+    quality: str = "medium",
+    crop: Crop | None = None,
 ) -> Image:
-    """Return one JPEG directly to the MCP client at a timestamp in seconds."""
+    """Return a JPEG at a timestamp. Optional crop [left, top, right, bottom] uses normalized coordinates and native source resolution."""
     video_id = extract_video_id(video_id_or_url)
     try:
         _require_cached_video(video_id)
+        if crop is not None:
+            data = await asyncio.to_thread(
+                cropped_frame, CacheManager(get_cache_dir()), video_id, timestamp, crop
+            )
+            return Image(data=data, format="jpeg")
         frames = await asyncio.to_thread(
             get_frames_at,
             video_id,
@@ -379,6 +388,32 @@ async def get_frame_image(
     if not frames:
         raise ToolError(f"No frame available at {timestamp:g}s for {video_id}")
     return Image(path=frames[0])
+
+
+@mcp.tool()
+async def get_storyboard(
+    video_id_or_url: str,
+    start: float = 0,
+    end: float | None = None,
+    max_frames: int = 6,
+    deduplicate: bool = False,
+) -> list:
+    """Return a labelled JPEG contact sheet and JSON with exact frame arguments for each tile. Optional near-duplicate removal may hide small UI edits. Times are seconds."""
+    video_id = extract_video_id(video_id_or_url)
+    try:
+        _require_cached_video(video_id)
+        data, metadata = await asyncio.to_thread(
+            storyboard,
+            CacheManager(get_cache_dir()),
+            video_id,
+            start,
+            end,
+            max_frames,
+            deduplicate,
+        )
+    except (ValueError, FileNotFoundError, OSError) as exc:
+        raise ToolError(str(exc)) from exc
+    return [json.dumps(metadata), Image(data=data, format="jpeg")]
 
 
 @mcp.tool()
@@ -1180,6 +1215,11 @@ async def find_moments_tool(
 
     # Convert to dicts for JSON serialization
     moment_dicts = [m.to_dict() for m in moments]
+    for hit in moment_dicts:
+        hit["get_frame_image"] = {
+            "video_id_or_url": video_id,
+            "timestamp": hit["start_time"],
+        }
 
     # Format for the client
     output = {
