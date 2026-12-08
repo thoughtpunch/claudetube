@@ -556,7 +556,7 @@ def _get_default_providers() -> tuple[
     try:
         router = ProviderRouter()
 
-        # VideoAnalyzer is optional (only Gemini supports it)
+        # Whole-video analysis is optional for frame-based providers.
         video = router.get_video_analyzer()
 
         # VisionAnalyzer must support structured output

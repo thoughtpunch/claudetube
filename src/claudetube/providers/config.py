@@ -140,7 +140,7 @@ class ProvidersConfig:
         ollama_model: Model name for Ollama.
         transcription_provider: Preferred transcription provider.
         vision_provider: Preferred vision provider.
-        video_provider: Preferred video provider (only Gemini supports native).
+        video_provider: Preferred provider for whole-video input.
         reasoning_provider: Preferred reasoning provider.
         embedding_provider: Preferred embedding provider.
         transcription_fallbacks: Fallback chain for transcription.

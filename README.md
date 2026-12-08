@@ -240,7 +240,7 @@ ClaudeTube itself uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) for downloads,
 git clone https://github.com/thoughtpunch/claudetube
 cd claudetube
 python3.14 -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev,mcp]"
 pytest
 ```
 
