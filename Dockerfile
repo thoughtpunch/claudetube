@@ -1,3 +1,4 @@
+# faster-whisper requires ONNX Runtime, which ships wheels through Python 3.14.
 FROM python:3.14-slim
 
 RUN apt-get update && \
