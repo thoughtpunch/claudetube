@@ -64,6 +64,12 @@ copy: For local files - copy instead of symlink (default: false)
 force: Clear cache and re-process from scratch (default: false)
 ```
 
+#### `get_storyboard` and `get_frame_image`
+
+Call `get_storyboard` with `video_id_or_url` and optional `start`, `end`, `max_frames` (1–12) and `deduplicate`. It samples across the requested interval and prefers a scene midpoint within each slice when scene data is available. Each tile supplies its timestamp, its image bounds in sheet pixels (`image_box`), and the exact `frame_arguments` for a follow-up. Deduplication compares adjacent retained thumbnails and is off by default.
+
+To zoom, pass a tile's `frame_arguments` or a search hit's `get_frame_image` arguments, adding `crop` as `[left, top, right, bottom]`. Coordinates run from 0 to 1 relative to the source image and exclude the tile label and padding. The server crops at source resolution. The host receives JPEG image content directly over MCP.
+
 #### `get_frames`
 Extract frames at a specific timestamp.
 ```

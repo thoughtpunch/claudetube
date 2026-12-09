@@ -154,10 +154,9 @@ def storyboard(
     for i, (t, frame) in enumerate(kept):
         x, y = i % columns * tile_w, i // columns * (tile_h + 24)
         thumbnail = ImageOps.contain(frame, (tile_w, tile_h))
-        sheet.paste(
-            thumbnail,
-            (x + (tile_w - thumbnail.width) // 2, y + (tile_h - thumbnail.height) // 2),
-        )
+        left = x + (tile_w - thumbnail.width) // 2
+        top = y + (tile_h - thumbnail.height) // 2
+        sheet.paste(thumbnail, (left, top))
         millis = round(t * 1000)
         label = f"{millis // 60000:02d}:{millis // 1000 % 60:02d}.{millis % 1000:03d}"
         draw.text((x + 5, y + tile_h + 3), label, fill="white")
@@ -166,6 +165,12 @@ def storyboard(
                 "tile": i + 1,
                 "timestamp": t,
                 "label": label,
+                "image_box": [
+                    left,
+                    top,
+                    left + thumbnail.width,
+                    top + thumbnail.height,
+                ],
                 "frame_arguments": {"video_id_or_url": video_id, "timestamp": t},
             }
         )
