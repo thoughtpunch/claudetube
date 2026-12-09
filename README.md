@@ -1,7 +1,7 @@
 <!-- mcp-name: io.github.thoughtpunch/claudetube -->
 
 <p align="center">
-  <img src="documentation/files/images/logo.png" alt="claudetube" width="500">
+  <img src="assets/header.png" alt="claudetube — Let AI watch and understand online videos" width="100%">
 </p>
 
 <h1 align="center">claudetube</h1>
