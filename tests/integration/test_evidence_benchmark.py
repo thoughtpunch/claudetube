@@ -168,8 +168,10 @@ async def test_evidence_workflows(tmp_path, fixture):
             )
             delegated = json.loads(entities.content[0].text)
             assert delegated["requires_vision_analysis"] and delegated["images"]
-            with Image.open(delegated["images"][0]) as frame:
-                frame.verify()
+            frame, _, _ = await jpeg(
+                client, "get_frame_image", delegated["get_frame_image"]
+            )
+            assert changed(frame, before, after)
         if fixture == "one-character":
             for timestamp, expected in ((2.9, False), (3.0, True), (5.9, True)):
                 frame, _, _ = await jpeg(

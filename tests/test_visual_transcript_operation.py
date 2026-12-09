@@ -735,3 +735,30 @@ class TestVisualPrompt:
     def test_prompt_format_with_context(self):
         result = VISUAL_PROMPT.format(context="\n\nTranscript context: hello")
         assert "Transcript context: hello" in result
+
+
+def test_one_cached_midpoint_can_expand_to_three_frames(tmp_path):
+    from claudetube.operations.visual_transcript import _select_keyframes_for_scene
+
+    scene = SceneBoundary(scene_id=0, start_time=0, end_time=6)
+    (tmp_path / "source.mp4").touch()
+    (tmp_path / "state.json").write_text(json.dumps({"cached_file": "source.mp4"}))
+
+    def frame_at(*, output_path, **kwargs):
+        output_path.write_bytes(b"frame")
+        return output_path
+
+    with patch(
+        "claudetube.operations.visual_transcript.FFmpegTool.extract_frame",
+        side_effect=frame_at,
+    ) as extract:
+        first = _select_keyframes_for_scene(scene, "clip", tmp_path, n=1)
+        assert len(first) == 1
+        full = _select_keyframes_for_scene(scene, "clip", tmp_path, n=3)
+        assert len(set(full)) == 3 and first[0] in full
+        assert [call.kwargs["timestamp"] for call in extract.call_args_list] == [
+            3,
+            1,
+            3,
+            5,
+        ]

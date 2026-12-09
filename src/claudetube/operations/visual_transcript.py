@@ -203,7 +203,7 @@ def _select_keyframes_for_scene(
     """
     # Check for existing keyframes
     existing = list_scene_keyframes(cache_dir, scene.scene_id)
-    if existing:
+    if existing and (len(existing) >= n or scene.duration() < 3):
         # Use up to n existing keyframes, evenly distributed
         if len(existing) <= n:
             return existing
@@ -216,7 +216,7 @@ def _select_keyframes_for_scene(
         timestamps = [scene.start_time + duration / 2]
     else:
         # Distribute evenly across scene
-        timestamps = [scene.start_time + i * duration / (n - 1) for i in range(n)]
+        timestamps = [scene.start_time + (i + 0.5) * duration / n for i in range(n)]
 
     # Extract frames to scene keyframes directory
     keyframes_dir = get_scene_dir(cache_dir, scene.scene_id) / "keyframes"
@@ -228,7 +228,7 @@ def _select_keyframes_for_scene(
     state_file = cache_dir / "state.json"
     if not state_file.exists():
         logger.warning(f"No state.json found for {video_id}")
-        return []
+        return existing
 
     state = json.loads(state_file.read_text())
     cached_file = state.get("cached_file")
@@ -239,7 +239,7 @@ def _select_keyframes_for_scene(
         work = Path(temp)
         if video_path is None or not video_path.is_file():
             if state.get("source_type") == "local" or not state.get("url"):
-                return []
+                return existing
 
             from claudetube.operations.download import download_video_segment
 
@@ -254,7 +254,7 @@ def _select_keyframes_for_scene(
             )
             if not video_path:
                 logger.warning(f"No video source available for scene {scene.scene_id}")
-                return []
+                return existing
 
         for ts in timestamps:
             filename = f"kf_{int(ts // 60):02d}_{int(ts % 60):02d}.jpg"
@@ -312,7 +312,7 @@ def _select_keyframes_for_scene(
         # Fire-and-forget: don't disrupt keyframe extraction
         pass
 
-    return frames
+    return frames or existing
 
 
 def _should_skip_scene(scene: SceneBoundary) -> bool:

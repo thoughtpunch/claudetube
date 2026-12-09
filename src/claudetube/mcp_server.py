@@ -10,6 +10,7 @@ import logging
 import logging.handlers
 import math
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Literal
@@ -1058,23 +1059,24 @@ async def extract_entities_tool(
         schema_name = delegation.get("schema_name", "EntityExtractionResult")
         scene_id_extracted = delegation.get("scene_id", scene_id)
 
-        return json.dumps(
-            {
-                "video_id": video_id,
-                "scene_id": scene_id_extracted,
-                "requires_host_analysis": True,
-                "requires_vision_analysis": bool(images),
-                "images": images,
-                "messages": delegation.get("messages", []),
-                "prompt": prompt,
-                "expected_schema": schema_name,
-                "schema": schema,
-                "instructions": (
-                    f"Analyze the supplied scene evidence and return JSON matching the {schema_name} schema."
-                ),
-            },
-            indent=2,
-        )
+        payload = {
+            "video_id": video_id,
+            "scene_id": scene_id_extracted,
+            "requires_host_analysis": True,
+            "requires_vision_analysis": bool(images),
+            "images": images,
+            "messages": delegation.get("messages", []),
+            "prompt": prompt,
+            "expected_schema": schema_name,
+            "schema": schema,
+            "instructions": f"Analyze the supplied scene evidence and return JSON matching the {schema_name} schema.",
+        }
+        if images and "representative_timestamp" in delegation:
+            payload["get_frame_image"] = {
+                "video_id_or_url": video_id,
+                "timestamp": delegation["representative_timestamp"],
+            }
+        return json.dumps(payload, indent=2)
 
     return json.dumps(result, indent=2)
 
@@ -1226,10 +1228,11 @@ async def find_moments_tool(
     except (OSError, UnicodeError):
         cues = []
     phrase = " ".join(query.casefold().split())
+    literal = re.compile(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)")
     matching = [
         cue
         for cue in cues
-        if phrase and phrase in " ".join(cue["text"].casefold().split())
+        if phrase and literal.search(" ".join(cue["text"].casefold().split()))
     ]
     for hit in moment_dicts:
         cue = next(

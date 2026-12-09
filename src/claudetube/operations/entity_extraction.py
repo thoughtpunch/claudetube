@@ -326,7 +326,10 @@ class EntityExtractionOperation:
 
         # Check for claude-code delegation marker - pass it through
         if isinstance(data, dict) and data.get("_delegate_to_host"):
-            return data
+            return {
+                **data,
+                "representative_timestamp": (scene.start_time + scene.end_time) / 2,
+            }
 
         return data
 
