@@ -127,6 +127,8 @@ For a screen recording, call `get_storyboard` with the processed video ID, `star
 
 Each `find_moments_tool` hit includes `get_frame_image` arguments. Cite the transcript for spoken claims and inspect the returned JPEG before describing what appeared on screen.
 
+The [video evidence QA report](documentation/release-notes/video-evidence-qa.md) compares the two workflows on a silent UI change, a one-character code edit, and a slide that disagrees with its narration.
+
 Clients discover the current tool list through MCP.
 
 ## Python API
