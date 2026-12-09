@@ -954,7 +954,6 @@ class YtDlpTool(VideoTool):
             if not cookie_source_set:
                 cookies_file = yt_cfg.get("cookies_file")
                 if cookies_file:
-                
                     cookies_path = Path(cookies_file).expanduser()
                     if cookies_path.exists():
                         args.extend(["--cookies", str(cookies_path)])
@@ -985,7 +984,6 @@ class YtDlpTool(VideoTool):
             # --- bgutil-ytdlp-pot-provider: script path (fallback mode) ---
             pot_script_path = yt_cfg.get("pot_script_path")
             if pot_script_path:
-            
                 script_path = Path(pot_script_path).expanduser()
                 if script_path.exists():
                     args.extend(
