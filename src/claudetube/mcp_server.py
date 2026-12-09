@@ -8,9 +8,11 @@ import asyncio
 import json
 import logging
 import logging.handlers
+import math
 import os
 import sys
 from pathlib import Path
+from typing import Literal
 
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -362,13 +364,15 @@ async def get_frames(
 async def get_frame_image(
     video_id_or_url: str,
     timestamp: float,
-    quality: str = "medium",
+    quality: Literal["lowest", "low", "medium", "high", "highest"] = "medium",
     crop: Crop | None = None,
 ) -> Image:
-    """Return a JPEG at a timestamp. Optional crop [left, top, right, bottom] uses normalized coordinates and native source resolution."""
+    """Return a JPEG at a timestamp. Quality sets the full-frame size. A normalized crop [left, top, right, bottom] always uses native source resolution."""
     video_id = extract_video_id(video_id_or_url)
     try:
         _require_cached_video(video_id)
+        if not math.isfinite(timestamp) or timestamp < 0:
+            raise ValueError("Frame timestamps must be finite and nonnegative.")
         if crop is not None:
             data = await asyncio.to_thread(
                 cropped_frame, CacheManager(get_cache_dir()), video_id, timestamp, crop
@@ -383,7 +387,7 @@ async def get_frame_image(
             quality=quality,
             output_base=get_cache_dir(),
         )
-    except (ValueError, FileNotFoundError) as exc:
+    except (ValueError, OSError) as exc:
         raise ToolError(str(exc)) from exc
     if not frames:
         raise ToolError(f"No frame available at {timestamp:g}s for {video_id}")
@@ -411,7 +415,7 @@ async def get_storyboard(
             max_frames,
             deduplicate,
         )
-    except (ValueError, FileNotFoundError, OSError) as exc:
+    except (ValueError, OSError) as exc:
         raise ToolError(str(exc)) from exc
     return [json.dumps(metadata), Image(data=data, format="jpeg")]
 

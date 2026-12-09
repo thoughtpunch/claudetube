@@ -169,6 +169,11 @@ async def test_evidence_workflows(tmp_path, fixture):
             for name, extra in (
                 ("get_storyboard", {"max_frames": 13}),
                 ("get_storyboard", {"end": 0}),
+                ("get_frame_image", {"timestamp": -1}),
+                (
+                    "get_frame_image",
+                    {"timestamp": 0, "quality": "typo", "crop": REGION},
+                ),
                 ("get_frame_image", {"timestamp": 0, "crop": [0.8, 0, 0.1, 1]}),
             ):
                 assert (await client.call_tool(name, {**args, **extra})).is_error
