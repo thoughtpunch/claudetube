@@ -11,8 +11,10 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from claudetube.exceptions import (
@@ -32,7 +34,6 @@ from claudetube.utils.system import find_tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -605,12 +606,16 @@ class YtDlpTool(VideoTool):
         full system PATH back in.
         """
         env = os.environ.copy()
-        # Ensure common system tool paths are included (Homebrew, system bin)
-        system_paths = ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin"]
-        current = env.get("PATH", "")
-        for p in system_paths:
-            if p not in current:
-                current = f"{current}:{p}"
+        if sys.platform == "win32":
+            # GUI clients can lack the WinGet links on PATH. yt-dlp also needs
+            # the discovered FFmpeg directory for its own child process.
+            ffmpeg_path = Path(find_tool("ffmpeg"))
+            additions = [str(ffmpeg_path.parent)] if ffmpeg_path.is_absolute() else []
+        else:
+            additions = ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/bin"]
+        paths = [p for p in os.get_exec_path(env) if p]
+        paths.extend(p for p in additions if p not in paths)
+        current = os.pathsep.join(paths)
         env["PATH"] = current
 
         # One-time check: warn if deno is not discoverable
@@ -645,6 +650,7 @@ class YtDlpTool(VideoTool):
             result = subprocess.run(
                 cmd,
                 capture_output=True,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 timeout=timeout,
                 env=env,
@@ -675,6 +681,7 @@ class YtDlpTool(VideoTool):
                     result = subprocess.run(
                         cmd_retry,
                         capture_output=True,
+                        stdin=subprocess.DEVNULL,
                         text=True,
                         timeout=timeout,
                         env=env,
@@ -812,6 +819,7 @@ class YtDlpTool(VideoTool):
                 cmd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 env=env,
             )
@@ -946,8 +954,7 @@ class YtDlpTool(VideoTool):
             if not cookie_source_set:
                 cookies_file = yt_cfg.get("cookies_file")
                 if cookies_file:
-                    from pathlib import Path
-
+                
                     cookies_path = Path(cookies_file).expanduser()
                     if cookies_path.exists():
                         args.extend(["--cookies", str(cookies_path)])
@@ -978,8 +985,7 @@ class YtDlpTool(VideoTool):
             # --- bgutil-ytdlp-pot-provider: script path (fallback mode) ---
             pot_script_path = yt_cfg.get("pot_script_path")
             if pot_script_path:
-                from pathlib import Path
-
+            
                 script_path = Path(pot_script_path).expanduser()
                 if script_path.exists():
                     args.extend(

@@ -3758,6 +3758,9 @@ async def playlist_bookmarks_tool(
 
 def main():
     """Entry point for the claudetube-mcp command."""
+    from claudetube.utils.system import use_system_certificates
+
+    use_system_certificates()
     # Flush each line while the SDK still owns the stdout file descriptor.
     sys.stdout.reconfigure(line_buffering=True)
     try:
