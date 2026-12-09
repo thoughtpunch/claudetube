@@ -17,7 +17,7 @@ class ObservationRepository:
 
     Observations are notes and insights recorded during video analysis,
     tied to specific scenes. They support progressive learning by
-    allowing Claude to record what it discovers during video analysis.
+    allowing the connected client to record what it discovers during video analysis.
     """
 
     def __init__(self, db: Database) -> None:

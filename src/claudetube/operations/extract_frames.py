@@ -51,7 +51,7 @@ def extract_frames(
 ) -> list[Path]:
     """Extract frames for a specific time range (drill-in feature).
 
-    Use this when Claude needs visual context for a specific part of the video.
+    Use this when the client needs visual context for a specific part of the video.
 
     Args:
         video_id_or_url: Video ID or URL
