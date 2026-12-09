@@ -726,8 +726,8 @@ def process_local_video(
                 metadata=state.to_dict(),
             )
 
-    # STEP 5: No existing subtitles - extract audio and transcribe with whisper
-    if not srt_path.exists():
+    # A silent recording still supplies visual evidence.
+    if not srt_path.exists() and metadata.has_audio is not False:
         log_timed("No existing subtitles, falling back to whisper...", t0)
         audio_path = cache.get_audio_path(video_id)
         log_timed("Extracting audio...", t0)
