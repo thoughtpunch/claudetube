@@ -14,7 +14,7 @@ The test generates the visuals locally and compares the returned JPEG pixels wit
 
 ## Live YouTube sample
 
-The live runner accepts a [fixed sample manifest](youtube-evidence-sample.json). The sample records the seed, eligible population, channel list and the 20 drawn IDs. It covers public educational videos with a known duration of one to twenty minutes. Each video gets its own server and cache. The runner checks transcript retrieval, scene segmentation, a search hit and its JPEG, a three-tile storyboard, a native crop, and cached transcript retrieval after restarting the server.
+The live runner accepts a [fixed sample manifest](youtube-evidence-sample.json). It records the eight channels searched, all 143 eligible IDs, the seed, and the 20 videos drawn. The draw can be reproduced with Python's `random.Random(seed).sample(eligible_ids, 20)`. The pool covers public educational videos with a known duration of one to twenty minutes. Each video gets its own server and cache. The runner checks transcript retrieval, scene segmentation, a search hit and its JPEG, a three-tile storyboard, a native crop, and cached transcript retrieval after restarting the server.
 
 ```sh
 python scripts/qa_youtube_evidence.py documentation/release-notes/youtube-evidence-sample.json /tmp/claudetube-video-qa --jobs 3

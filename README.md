@@ -241,6 +241,8 @@ If you want an agent to answer “what was on screen when they said that?”, th
 
 ClaudeTube itself uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) for downloads, [FFmpeg](https://github.com/FFmpeg/FFmpeg) for audio and frame extraction, [faster-whisper](https://github.com/SYSTRAN/faster-whisper) for local transcription and [PySceneDetect](https://github.com/Breakthrough/PySceneDetect) for scene boundaries. Its MCP tools connect that evidence to a persistent cache so an agent can revisit a moment, inspect its frames and cite its timestamp.
 
+Two projects influenced the visual workflow. Watch MCP pairs a contact sheet with zooming into a region. Video2Agent follows a search match back to its frame. ClaudeTube implements both ideas with its existing FFmpeg and Pillow dependencies and returns the follow-up arguments with each result. [Watch MCP](https://github.com/Takinggg/watch-mcp) · [Video2Agent](https://github.com/Harm0ny-AI/Video2Agent)
+
 ## Development
 
 ```bash
@@ -256,7 +258,7 @@ pytest
 ```bash
 ruff check src/ tests/
 ruff format src/ tests/
-mypy src/
+mypy
 ```
 
 ## Documentation
