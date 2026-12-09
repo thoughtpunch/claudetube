@@ -159,6 +159,17 @@ async def test_evidence_workflows(tmp_path, fixture):
             "storyboard_image_bytes": n + crop_bytes,
         }
         print("EVIDENCE_METRICS " + json.dumps(metrics))
+        if fixture == "silent-ui":
+            scenes = await client.call_tool("get_scenes", {"video_id": vid})
+            assert json.loads(scenes.content[0].text)["scene_count"] >= 1
+            entities = await client.call_tool(
+                "extract_entities_tool",
+                {"video_id": vid, "scene_id": 0, "provider": "host"},
+            )
+            delegated = json.loads(entities.content[0].text)
+            assert delegated["requires_vision_analysis"] and delegated["images"]
+            with Image.open(delegated["images"][0]) as frame:
+                frame.verify()
         if fixture == "one-character":
             _, _, dedup = await jpeg(
                 client,

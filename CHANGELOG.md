@@ -5,8 +5,8 @@ All notable changes to claudetube are documented in this file.
 ## [2.0.0] - Unreleased
 
 - Processes silent local recordings without requiring an audio track for frame inspection.
+- Fetches a representative frame for entity extraction when a silent scene has no cached keyframes.
 - Adds timestamped MCP storyboards, optional near-duplicate removal, and native-resolution frame crops. Search hits include the frame arguments needed to check visual evidence.
-
 - Requires Python 3.12–3.14. The supported range reflects binary wheel availability for the video processing dependencies.
 - Adds a model-neutral MCP host provider, a portable Agent Skill, and JPEG frame delivery to remote clients. Custom models can use LiteLLM, OpenAI-compatible endpoints, or installed provider adapters.
 - Updates MCP and provider SDKs, and adds monthly Dependabot checks for Python, GitHub Actions, and Docker.
