@@ -135,22 +135,38 @@ class FFmpegTool(VideoTool):
         Returns:
             Path to extracted frame, or None if failed
         """
+        if not math.isfinite(timestamp) or timestamp < 0:
+            return None
+        # Keep the preceding keyframe. The first output tick selects the source
+        # frame displayed at the requested instant, including between frame PTS.
+        filters = f"settb=AVTB,setpts=PTS-({timestamp})/TB,fps=1:start_time=0:round=up:eof_action=pass"
+        if width is not None:
+            filters += f",scale={width}:-1"
         args = [
             "-ss",
             str(timestamp),
+            "-noaccurate_seek",
+            "-copyts",
+            "-start_at_zero",
             "-i",
             str(video_path),
+            "-an",
             "-vframes",
             "1",
-            *(["-vf", f"scale={width}:-1"] if width is not None else []),
+            "-vf",
+            filters,
+            "-abort_on",
+            "empty_output",
+            "-atomic_writing",
+            "1",
             "-q:v",
             str(jpeg_quality),
             "-y",
             str(output_path),
         ]
 
-        self._run(args)
-        return output_path if output_path.exists() else None
+        result = self._run(args)
+        return output_path if result.success and output_path.is_file() else None
 
     def extract_frames_interval(
         self,

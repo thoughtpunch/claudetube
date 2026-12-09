@@ -171,6 +171,11 @@ async def test_evidence_workflows(tmp_path, fixture):
             with Image.open(delegated["images"][0]) as frame:
                 frame.verify()
         if fixture == "one-character":
+            for timestamp, expected in ((2.9, False), (3.0, True), (5.9, True)):
+                frame, _, _ = await jpeg(
+                    client, "get_frame_image", {**args, "timestamp": timestamp}
+                )
+                assert changed(frame, before, after) is expected
             _, _, dedup = await jpeg(
                 client,
                 "get_storyboard",

@@ -758,7 +758,7 @@ def extract_entities_for_video(
                 operation.vision
                 and not keyframes
                 and not video_path
-                and not (scene.transcript_text or scene.transcript_segment)
+                and not (scene.transcript_text or scene.transcript_segment or "").strip()
             ):
                 keyframes = _select_keyframes_for_scene(scene, video_id, cache_dir, n=1)
             entity_result = run_sync(
