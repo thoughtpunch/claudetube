@@ -6,6 +6,7 @@ All notable changes to claudetube are documented in this file.
 
 - Processes silent local recordings without requiring an audio track for frame inspection.
 - Fetches a representative frame for entity extraction when a silent scene has no cached keyframes.
+- Preserves visual extraction history when reprocessing a silent file and opens a literal subtitle match at its cue within a scene.
 - Allows 90 seconds for video metadata retrieval and reports the downloader's timeout or process error.
 - Adds timestamped MCP storyboards, optional near-duplicate removal, and native-resolution frame crops. Search hits include the frame arguments needed to check visual evidence.
 - Requires Python 3.12–3.14. The supported range reflects binary wheel availability for the video processing dependencies.

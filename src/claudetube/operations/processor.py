@@ -584,7 +584,9 @@ def process_local_video(
     ffprobe = FFprobeTool()
     metadata = ffprobe.get_metadata(local_file.path)
 
-    state = VideoState.from_local_file(
+    # A previously processed silent file can acquire sidecar subtitles later.
+    # Keep its visual history while checking for newly available captions.
+    state = cache.get_state(video_id) or VideoState.from_local_file(
         video_id=video_id,
         source_path=str(local_file.path),
         title=local_file.stem,

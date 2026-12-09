@@ -125,7 +125,7 @@ A typical request uses these tools:
 
 For a screen recording, call `get_storyboard` with the processed video ID, `start`, `end` (seconds), and `max_frames` (1–12, default 6). The reply contains a JPEG and a JSON list of tiles in reading order. Select a tile and pass its `frame_arguments` to `get_frame_image`. Add `"crop": [0.5, 0, 1, 0.5]` to read the top-right quarter at source resolution. Set `deduplicate` to true for repetitive footage. Leave it off when a small text or UI change matters.
 
-Each `find_moments_tool` hit includes `get_frame_image` arguments. Cite the transcript for spoken claims and inspect the returned JPEG before describing what appeared on screen.
+Each `find_moments_tool` hit includes `get_frame_image` arguments and an `evidence_source`. A literal subtitle match opens that cue. A broader scene match opens the start of the scene. Cite the transcript for spoken claims and inspect the returned JPEG before describing what appeared on screen.
 
 The [video evidence QA report](documentation/release-notes/video-evidence-qa.md) compares the two workflows on a silent UI change, a one-character code edit, and a slide that disagrees with its narration.
 

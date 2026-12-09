@@ -67,7 +67,11 @@ async def exercise(server, video, work):
             hits["results"][0],
         )
         arguments = hit["get_frame_image"]
-        assert arguments == {"video_id_or_url": vid, "timestamp": hit["start_time"]}
+        assert arguments == {
+            "video_id_or_url": vid,
+            "timestamp": hit["evidence_timestamp"],
+        }
+        assert hit["start_time"] <= arguments["timestamp"] < hit["end_time"]
         _, image = await call(client, "get_frame_image", arguments)
         assert len(image) == 1
         # Probe a second, reproducible interior interval independently from the search hit.
@@ -104,6 +108,7 @@ async def exercise(server, video, work):
         "scene_count": scenes["scene_count"],
         "query": query,
         "hit_timestamp": arguments["timestamp"],
+        "evidence_source": hit["evidence_source"],
         "tiles": timestamps,
         "bytes": {
             "frame": len(image[0]),
@@ -126,7 +131,7 @@ async def main(args):
             receipt = work / "result.json"
             if args.resume and receipt.exists():
                 prior = json.loads(receipt.read_text())
-                if prior["status"] == "passed":
+                if prior["status"] == "passed" and "evidence_source" in prior:
                     return prior
             server = StdioServerParameters(
                 command=str(

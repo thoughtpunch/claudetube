@@ -418,6 +418,20 @@ class TestFindMomentsTool:
         assert len(result["results"]) == 1
         assert result["results"][0]["relevance"] == 0.9
         assert "Found 1 relevant moment:" in result["formatted"]
+        hit = result["results"][0]
+        assert hit["evidence_source"] == "scene_start"
+        assert hit["get_frame_image"] == {
+            "video_id_or_url": "test123",
+            "timestamp": 60.0,
+        }
+        (video_dir / "audio.srt").write_text(
+            "1\n00:00:05,000 --> 00:00:07,000\nmatching content\n\n"
+            "2\n00:01:23,400 --> 00:01:25,000\nThe matching content is here.\n"
+        )
+        result = json.loads(await find_moments_tool("test123", "matching content"))
+        hit = result["results"][0]
+        assert hit["start_time"] == 60 and hit["evidence_source"] == "subtitle"
+        assert hit["get_frame_image"]["timestamp"] == hit["evidence_timestamp"] == 83.4
 
     @pytest.mark.asyncio
     async def test_returns_error_on_not_found(self, cache_dir):

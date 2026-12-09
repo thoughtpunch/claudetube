@@ -17,6 +17,8 @@ from typing import Literal
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from claudetube.analysis.pause import parse_srt_file
+
 # Import search functionality
 from claudetube.analysis.search import find_moments, format_timestamp
 from claudetube.analysis.visual_criticality import assess_visual_criticality
@@ -1219,10 +1221,32 @@ async def find_moments_tool(
 
     # Convert to dicts for JSON serialization
     moment_dicts = [m.to_dict() for m in moments]
+    try:
+        cues = await asyncio.to_thread(parse_srt_file, video_cache_dir / "audio.srt")
+    except (OSError, UnicodeError):
+        cues = []
+    phrase = " ".join(query.casefold().split())
+    matching = [
+        cue
+        for cue in cues
+        if phrase and phrase in " ".join(cue["text"].casefold().split())
+    ]
     for hit in moment_dicts:
+        cue = next(
+            (
+                cue
+                for cue in matching
+                if cue["end"] > hit["start_time"] and cue["start"] < hit["end_time"]
+            ),
+            None,
+        )
+        hit["evidence_source"] = "subtitle" if cue else "scene_start"
+        hit["evidence_timestamp"] = (
+            max(cue["start"], hit["start_time"]) if cue else hit["start_time"]
+        )
         hit["get_frame_image"] = {
             "video_id_or_url": video_id,
-            "timestamp": hit["start_time"],
+            "timestamp": hit["evidence_timestamp"],
         }
 
     # Format for the client
