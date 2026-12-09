@@ -34,12 +34,14 @@ dependencies = [
     "pydantic>=2.14.4",
     "Pillow>=13.0.0",
     "sqlite-vec>=0.1.9",
+    "truststore>=0.10.5; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
 mcp = [
     "mcp>=2.3.0",
 ]
+windows = []  # The system trust store is installed automatically on Windows.
 ocr = [
     "easyocr>=1.7.2",
 ]

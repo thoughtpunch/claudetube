@@ -537,6 +537,7 @@ dependencies = [
     { name = "scenedetect" },
     { name = "scikit-learn" },
     { name = "sqlite-vec" },
+    { name = "truststore", marker = "sys_platform == 'win32'" },
     { name = "yt-dlp" },
 ]
 
@@ -631,11 +632,12 @@ requires-dist = [
     { name = "setuptools", marker = "extra == 'dev'", specifier = ">=84.2.1" },
     { name = "sqlite-vec", specifier = ">=0.1.9" },
     { name = "torch", marker = "extra == 'embeddings-local'", specifier = ">=2.15.0" },
+    { name = "truststore", marker = "sys_platform == 'win32'", specifier = ">=0.10.5" },
     { name = "voyageai", marker = "extra == 'embeddings'", specifier = ">=0.6.1" },
     { name = "wheel", marker = "extra == 'dev'", specifier = ">=0.48.0" },
     { name = "yt-dlp", specifier = ">=2026.12.6" },
 ]
-provides-extras = ["mcp", "ocr", "search", "embeddings", "embeddings-local", "openai", "anthropic", "google", "deepgram", "assemblyai", "ollama", "litellm", "youtube-pot", "all-providers", "dev"]
+provides-extras = ["mcp", "windows", "ocr", "search", "embeddings", "embeddings-local", "openai", "anthropic", "google", "deepgram", "assemblyai", "ollama", "litellm", "youtube-pot", "all-providers", "dev"]
 
 [[package]]
 name = "click"

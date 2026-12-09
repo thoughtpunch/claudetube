@@ -69,4 +69,4 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked --extra dev --extra mcp --python 3.13
       - name: Exercise Windows file caching and the MCP console script
-        run: uv run --no-sync pytest tests/test_cache_local_file.py tests/integration/test_mcp_stdio.py
+        run: uv run --no-sync pytest tests/test_core.py::TestFindTool tests/test_cache_local_file.py tests/integration/test_mcp_stdio.py

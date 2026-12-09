@@ -257,6 +257,11 @@ Examples:
         argv = ["process", *argv]
     args = parser.parse_args(argv)
 
+    if args.command != "mcp":
+        from claudetube.utils.system import use_system_certificates
+
+        use_system_certificates()
+
     if args.command == "validate-config":
         _cmd_validate_config(args)
     elif args.command == "extract-entities":
