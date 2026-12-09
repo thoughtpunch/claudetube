@@ -1291,7 +1291,7 @@ class YtDlpTool(VideoTool):
 
         return "\n".join(lines)
 
-    def get_metadata(self, url: str, timeout: int = 30) -> dict:
+    def get_metadata(self, url: str, timeout: int = 90) -> dict:
         """Fetch video metadata without downloading.
 
         Returns:
@@ -1311,7 +1311,11 @@ class YtDlpTool(VideoTool):
         )
 
         if not result.success:
-            error_msg = result.stderr.strip() if result.stderr else "Unknown error"
+            error_msg = (
+                result.stderr.strip()
+                or result.error
+                or f"yt-dlp exited with status {result.returncode}"
+            )
             if "ERROR:" in error_msg:
                 error_msg = error_msg.split("ERROR:")[-1].strip()
             raise MetadataError(error_msg)
@@ -1584,7 +1588,11 @@ class YtDlpTool(VideoTool):
         )
 
         if not result.success:
-            error_msg = result.stderr.strip() if result.stderr else "Unknown error"
+            error_msg = (
+                result.stderr.strip()
+                or result.error
+                or f"yt-dlp exited with status {result.returncode}"
+            )
             if "ERROR:" in error_msg:
                 error_msg = error_msg.split("ERROR:")[-1].strip()
             raise MetadataError(error_msg)

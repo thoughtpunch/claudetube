@@ -46,7 +46,11 @@ def extract_playlist_metadata(playlist_url: str, timeout: int = 60) -> dict:
     if not result.success:
         from claudetube.exceptions import MetadataError
 
-        error_msg = result.stderr.strip() if result.stderr else "Unknown error"
+        error_msg = (
+            result.stderr.strip()
+            or result.error
+            or f"yt-dlp exited with status {result.returncode}"
+        )
         if "ERROR:" in error_msg:
             error_msg = error_msg.split("ERROR:")[-1].strip()
         raise MetadataError(f"Playlist fetch failed: {error_msg[:500]}")
