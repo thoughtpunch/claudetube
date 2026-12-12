@@ -16,6 +16,19 @@ def tool():
     return YtDlpTool()
 
 
+def test_metadata_timeout_reaches_caller(tool):
+    from claudetube.exceptions import MetadataError
+    from claudetube.tools.base import ToolResult
+
+    with (
+        patch.object(
+            tool, "_run", return_value=ToolResult.from_error("Timeout after 7s")
+        ),
+        pytest.raises(MetadataError, match="Timeout after 7s"),
+    ):
+        tool.get_metadata("https://vimeo.com/123456", timeout=7)
+
+
 # ---------------------------------------------------------------------------
 # _youtube_config_args
 # ---------------------------------------------------------------------------

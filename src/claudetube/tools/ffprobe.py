@@ -30,6 +30,7 @@ class VideoMetadata:
     fps: float | None = None
     codec: str | None = None
     creation_time: str | None = None
+    has_audio: bool | None = None
 
 
 class FFprobeTool(VideoTool):
@@ -142,6 +143,10 @@ class FFprobeTool(VideoTool):
 
         # Find video stream for dimensions, fps, codec
         streams = probe_data.get("streams", [])
+        if streams:
+            metadata.has_audio = any(
+                stream.get("codec_type") == "audio" for stream in streams
+            )
         video_stream = next(
             (s for s in streams if s.get("codec_type") == "video"),
             None,

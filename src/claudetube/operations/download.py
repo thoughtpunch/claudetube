@@ -73,7 +73,7 @@ def _get_yt_dlp() -> YtDlpTool:
     return _yt_dlp
 
 
-def fetch_metadata(url: str, timeout: int = 30) -> dict:
+def fetch_metadata(url: str, timeout: int = 90) -> dict:
     """Fetch video metadata without downloading.
 
     Args:
@@ -393,7 +393,11 @@ def download_playlist(
             yt_dlp_error_to_exception,
         )
 
-        stderr = run_result.stderr or "Unknown error"
+        stderr = (
+            run_result.stderr
+            or run_result.error
+            or f"yt-dlp exited with status {run_result.returncode}"
+        )
         parsed_error = parse_yt_dlp_error(stderr)
         raise yt_dlp_error_to_exception(
             parsed_error,

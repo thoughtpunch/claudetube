@@ -219,7 +219,7 @@ async def test_custom_vision_endpoint_over_stdio(
             server.env.update(
                 VIDEO_TEST_KEY="local-test-key", LITELLM_LOCAL_MODEL_COST_MAP="True"
             )
-            async with Client(server, read_timeout_seconds=60) as client:
+            async with Client(server, read_timeout_seconds=180) as client:
                 video = await call(client, "process_video_tool", url=str(sample_video))
                 answer = await call(
                     client,

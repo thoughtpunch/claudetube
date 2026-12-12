@@ -499,6 +499,18 @@ def process_video(
     )
 
 
+def _align_new_local_captions(cache_dir: Path, srt_path: Path) -> None:
+    """Keep prior visual scene boundaries when a recording gains captions."""
+    from claudetube.analysis.alignment import align_transcript_to_scenes
+    from claudetube.analysis.pause import parse_srt_file
+    from claudetube.cache.scenes import load_scenes_data, save_scenes_data
+
+    scenes = load_scenes_data(cache_dir)
+    if scenes:
+        align_transcript_to_scenes(parse_srt_file(srt_path), scenes.scenes)
+        save_scenes_data(cache_dir, scenes)
+
+
 def process_local_video(
     path: str,
     output_base: Path | None = None,
@@ -567,9 +579,14 @@ def process_local_video(
     # STEP 1: Cache the local file (symlink or copy)
     log_timed("Caching local file...", t0)
     try:
-        cached_path, cache_mode = cache.cache_local_file(
-            video_id, local_file.path, copy=copy
-        )
+        previous = cache.get_state(video_id)
+        cached_path = cache.get_video_path(video_id) if previous else None
+        if previous and cached_path and (previous.cache_mode == "copy" or not copy):
+            cache_mode = "symlink" if cached_path.is_symlink() else "copy"
+        else:
+            cached_path, cache_mode = cache.cache_local_file(
+                video_id, local_file.path, copy=copy
+            )
         log_timed(f"Cached via {cache_mode}: {cached_path.name}", t0)
     except Exception as e:
         return VideoResult(
@@ -582,9 +599,11 @@ def process_local_video(
     # STEP 2: Extract metadata via ffprobe
     log_timed("Extracting metadata via ffprobe...", t0)
     ffprobe = FFprobeTool()
-    metadata = ffprobe.get_metadata(local_file.path)
+    metadata = ffprobe.get_metadata(cached_path)
 
-    state = VideoState.from_local_file(
+    # A previously processed silent file can acquire sidecar subtitles later.
+    # Keep its visual history while checking for newly available captions.
+    state = previous or VideoState.from_local_file(
         video_id=video_id,
         source_path=str(local_file.path),
         title=local_file.stem,
@@ -669,6 +688,7 @@ def process_local_video(
         if sub_result:
             srt_path.write_text(sub_result["srt"])
             txt_path.write_text(sub_result["txt"])
+            _align_new_local_captions(cache_dir, srt_path)
             transcript_source = sub_result["source"]
             log_timed(
                 f"DONE via {transcript_source} subtitles in {time.time() - t0:.1f}s", t0
@@ -726,8 +746,8 @@ def process_local_video(
                 metadata=state.to_dict(),
             )
 
-    # STEP 5: No existing subtitles - extract audio and transcribe with whisper
-    if not srt_path.exists():
+    # A silent recording still supplies visual evidence.
+    if not srt_path.exists() and metadata.has_audio is not False:
         log_timed("No existing subtitles, falling back to whisper...", t0)
         audio_path = cache.get_audio_path(video_id)
         log_timed("Extracting audio...", t0)
@@ -807,6 +827,7 @@ def process_local_video(
             transcript_source = transcript.get("source", "whisper")
             txt_path.write_text(transcript["txt"])
             srt_path.write_text(transcript["srt"])
+            _align_new_local_captions(cache_dir, srt_path)
             log_timed("Transcription complete", t0)
 
             # Fire-and-forget: sync transcription to database

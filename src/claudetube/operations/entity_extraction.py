@@ -36,6 +36,7 @@ from claudetube.cache.scenes import (
     load_scenes_data,
 )
 from claudetube.config.loader import get_cache_dir
+from claudetube.operations.visual_transcript import _select_keyframes_for_scene
 from claudetube.utils.asyncio import run_sync
 from claudetube.utils.logging import log_timed
 
@@ -325,7 +326,10 @@ class EntityExtractionOperation:
 
         # Check for claude-code delegation marker - pass it through
         if isinstance(data, dict) and data.get("_delegate_to_host"):
-            return data
+            return {
+                **data,
+                "representative_timestamp": (scene.start_time + scene.end_time) / 2,
+            }
 
         return data
 
@@ -753,6 +757,15 @@ def extract_entities_for_video(
         log_timed(f"Scene {scene.scene_id}: extracting entities...", t0)
 
         try:
+            if (
+                operation.vision
+                and not keyframes
+                and not video_path
+                and not (
+                    scene.transcript_text or scene.transcript_segment or ""
+                ).strip()
+            ):
+                keyframes = _select_keyframes_for_scene(scene, video_id, cache_dir, n=1)
             entity_result = run_sync(
                 operation.execute(
                     scene.scene_id, keyframes, scene, video_path=video_path

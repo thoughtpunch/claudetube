@@ -22,7 +22,7 @@
 
 > **MCP Server for Video Understanding** — works with any AI that supports [Model Context Protocol](https://modelcontextprotocol.io): Claude Code, Claude Desktop, Cursor, Zed, and more.
 
-claudetube downloads online videos, transcribes them with [faster-whisper](https://github.com/SYSTRAN/faster-whisper), and lets AI "see" specific moments by extracting frames on-demand. It's an **MCP server** exposing 58 tools that any MCP-compatible client can use.
+claudetube downloads online videos, transcribes them with [faster-whisper](https://github.com/SYSTRAN/faster-whisper), and lets AI "see" specific moments by extracting frames on-demand. It's an **MCP server** exposing 59 tools that any MCP-compatible client can use.
 
 **Supports 1,500+ video sites** via [yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md) including YouTube, Vimeo, Dailymotion, Twitch, TikTok, Twitter/X, Instagram, Reddit, and many more.
 
@@ -115,12 +115,19 @@ A typical request uses these tools:
 |------|---------|
 | `ask_video` | **Simplest** - URL + question → answer (handles everything) |
 | `process_video_tool` | Download and transcribe a video |
-| `get_frame_image` | Return a JPEG directly to the client |
+| `get_storyboard` | Skim a time range in one labelled JPEG and get a timestamp for every tile |
+| `get_frame_image` | Inspect one JPEG, optionally cropping a region at source resolution |
 | `get_frames` | Extract a range of frames on the server |
 | `get_hq_frames` | HQ frames for code/text/diagrams |
 | `watch_video_tool` | Deep analysis with evidence gathering |
-| `find_moments_tool` | Find moments matching a query |
+| `find_moments_tool` | Find matching passages and get the exact arguments for inspecting each hit |
 | `get_scenes` | Get scene structure and boundaries |
+
+For a screen recording, call `get_storyboard` with the processed video ID, `start`, `end` (seconds), and `max_frames` (1–12, default 6). The reply contains a JPEG and a JSON list of tiles in reading order. Select a tile and pass its `frame_arguments` to `get_frame_image`. Add `"crop": [0.5, 0, 1, 0.5]` to read the top-right quarter at source resolution. Set `deduplicate` to true for repetitive footage. Leave it off when a small text or UI change matters.
+
+Each `find_moments_tool` hit includes `get_frame_image` arguments and an `evidence_source`. A literal subtitle match opens that cue. A broader scene match opens the start of the scene. Cite the transcript for spoken claims and inspect the returned JPEG before describing what appeared on screen.
+
+The [video evidence QA report](documentation/release-notes/video-evidence-qa.md) compares the two workflows on a silent UI change, a one-character code edit, and a slide that disagrees with its narration.
 
 Clients discover the current tool list through MCP.
 
@@ -234,6 +241,8 @@ If you want an agent to answer “what was on screen when they said that?”, th
 
 ClaudeTube itself uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) for downloads, [FFmpeg](https://github.com/FFmpeg/FFmpeg) for audio and frame extraction, [faster-whisper](https://github.com/SYSTRAN/faster-whisper) for local transcription and [PySceneDetect](https://github.com/Breakthrough/PySceneDetect) for scene boundaries. Its MCP tools connect that evidence to a persistent cache so an agent can revisit a moment, inspect its frames and cite its timestamp.
 
+Two projects influenced the visual workflow. Watch MCP pairs a contact sheet with zooming into a region. Video2Agent follows a search match back to its frame. ClaudeTube implements both ideas with its existing FFmpeg and Pillow dependencies and returns the follow-up arguments with each result. [Watch MCP](https://github.com/Takinggg/watch-mcp) · [Video2Agent](https://github.com/Harm0ny-AI/Video2Agent)
+
 ## Development
 
 ```bash
@@ -249,7 +258,7 @@ pytest
 ```bash
 ruff check src/ tests/
 ruff format src/ tests/
-mypy src/
+mypy
 ```
 
 ## Documentation

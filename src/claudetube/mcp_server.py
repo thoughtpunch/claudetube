@@ -8,12 +8,17 @@ import asyncio
 import json
 import logging
 import logging.handlers
+import math
 import os
+import re
 import sys
 from pathlib import Path
+from typing import Literal
 
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+
+from claudetube.analysis.pause import parse_srt_file
 
 # Import search functionality
 from claudetube.analysis.search import find_moments, format_timestamp
@@ -38,6 +43,7 @@ from claudetube.operations.extract_frames import (
 )
 from claudetube.operations.factory import get_factory
 from claudetube.operations.processor import process_local_video, process_video
+from claudetube.operations.storyboard import Crop, cropped_frame, storyboard
 from claudetube.operations.transcribe import transcribe_video as _transcribe_video
 from claudetube.operations.watch import watch_video
 from claudetube.parsing.utils import extract_video_id
@@ -359,12 +365,22 @@ async def get_frames(
 
 @mcp.tool()
 async def get_frame_image(
-    video_id_or_url: str, timestamp: float, quality: str = "medium"
+    video_id_or_url: str,
+    timestamp: float,
+    quality: Literal["lowest", "low", "medium", "high", "highest"] = "medium",
+    crop: Crop | None = None,
 ) -> Image:
-    """Return one JPEG directly to the MCP client at a timestamp in seconds."""
+    """Return a JPEG at a timestamp. Quality sets the full-frame size. A normalized crop [left, top, right, bottom] always uses native source resolution."""
     video_id = extract_video_id(video_id_or_url)
     try:
         _require_cached_video(video_id)
+        if not math.isfinite(timestamp) or timestamp < 0:
+            raise ValueError("Frame timestamps must be finite and nonnegative.")
+        if crop is not None:
+            data = await asyncio.to_thread(
+                cropped_frame, CacheManager(get_cache_dir()), video_id, timestamp, crop
+            )
+            return Image(data=data, format="jpeg")
         frames = await asyncio.to_thread(
             get_frames_at,
             video_id,
@@ -374,11 +390,37 @@ async def get_frame_image(
             quality=quality,
             output_base=get_cache_dir(),
         )
-    except (ValueError, FileNotFoundError) as exc:
+    except (ValueError, OSError) as exc:
         raise ToolError(str(exc)) from exc
     if not frames:
         raise ToolError(f"No frame available at {timestamp:g}s for {video_id}")
     return Image(path=frames[0])
+
+
+@mcp.tool()
+async def get_storyboard(
+    video_id_or_url: str,
+    start: float = 0,
+    end: float | None = None,
+    max_frames: int = 6,
+    deduplicate: bool = False,
+) -> list:
+    """Return a labelled JPEG contact sheet and JSON with exact frame arguments for each tile. Optional near-duplicate removal may hide small UI edits. Times are seconds."""
+    video_id = extract_video_id(video_id_or_url)
+    try:
+        _require_cached_video(video_id)
+        data, metadata = await asyncio.to_thread(
+            storyboard,
+            CacheManager(get_cache_dir()),
+            video_id,
+            start,
+            end,
+            max_frames,
+            deduplicate,
+        )
+    except (ValueError, OSError) as exc:
+        raise ToolError(str(exc)) from exc
+    return [json.dumps(metadata), Image(data=data, format="jpeg")]
 
 
 @mcp.tool()
@@ -1017,23 +1059,24 @@ async def extract_entities_tool(
         schema_name = delegation.get("schema_name", "EntityExtractionResult")
         scene_id_extracted = delegation.get("scene_id", scene_id)
 
-        return json.dumps(
-            {
-                "video_id": video_id,
-                "scene_id": scene_id_extracted,
-                "requires_host_analysis": True,
-                "requires_vision_analysis": bool(images),
-                "images": images,
-                "messages": delegation.get("messages", []),
-                "prompt": prompt,
-                "expected_schema": schema_name,
-                "schema": schema,
-                "instructions": (
-                    f"Analyze the supplied scene evidence and return JSON matching the {schema_name} schema."
-                ),
-            },
-            indent=2,
-        )
+        payload = {
+            "video_id": video_id,
+            "scene_id": scene_id_extracted,
+            "requires_host_analysis": True,
+            "requires_vision_analysis": bool(images),
+            "images": images,
+            "messages": delegation.get("messages", []),
+            "prompt": prompt,
+            "expected_schema": schema_name,
+            "schema": schema,
+            "instructions": f"Analyze the supplied scene evidence and return JSON matching the {schema_name} schema.",
+        }
+        if images and "representative_timestamp" in delegation:
+            payload["get_frame_image"] = {
+                "video_id_or_url": video_id,
+                "timestamp": delegation["representative_timestamp"],
+            }
+        return json.dumps(payload, indent=2)
 
     return json.dumps(result, indent=2)
 
@@ -1180,6 +1223,34 @@ async def find_moments_tool(
 
     # Convert to dicts for JSON serialization
     moment_dicts = [m.to_dict() for m in moments]
+    try:
+        cues = await asyncio.to_thread(parse_srt_file, video_cache_dir / "audio.srt")
+    except (OSError, UnicodeError):
+        cues = []
+    phrase = " ".join(query.casefold().split())
+    literal = re.compile(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)")
+    matching = [
+        cue
+        for cue in cues
+        if phrase and literal.search(" ".join(cue["text"].casefold().split()))
+    ]
+    for hit in moment_dicts:
+        cue = next(
+            (
+                cue
+                for cue in matching
+                if cue["end"] > hit["start_time"] and cue["start"] < hit["end_time"]
+            ),
+            None,
+        )
+        hit["evidence_source"] = "subtitle" if cue else "scene_start"
+        hit["evidence_timestamp"] = (
+            max(cue["start"], hit["start_time"]) if cue else hit["start_time"]
+        )
+        hit["get_frame_image"] = {
+            "video_id_or_url": video_id,
+            "timestamp": hit["evidence_timestamp"],
+        }
 
     # Format for the client
     output = {
@@ -3714,6 +3785,9 @@ async def playlist_bookmarks_tool(
 
 def main():
     """Entry point for the claudetube-mcp command."""
+    from claudetube.utils.system import use_system_certificates
+
+    use_system_certificates()
     # Flush each line while the SDK still owns the stdout file descriptor.
     sys.stdout.reconfigure(line_buffering=True)
     try:

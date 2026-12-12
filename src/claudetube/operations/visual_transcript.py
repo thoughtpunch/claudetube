@@ -14,13 +14,13 @@ import json
 import logging
 import time
 from dataclasses import dataclass
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 from claudetube.cache.manager import CacheManager
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from claudetube.providers.base import VisionAnalyzer
 
 from claudetube.cache.scenes import (
@@ -203,7 +203,7 @@ def _select_keyframes_for_scene(
     """
     # Check for existing keyframes
     existing = list_scene_keyframes(cache_dir, scene.scene_id)
-    if existing:
+    if existing and (len(existing) >= n or scene.duration() < 3):
         # Use up to n existing keyframes, evenly distributed
         if len(existing) <= n:
             return existing
@@ -212,12 +212,11 @@ def _select_keyframes_for_scene(
 
     # Extract new keyframes
     duration = scene.duration()
-    if duration < 3:
-        # Short scene: just middle frame
+    if n == 1 or duration < 3:
         timestamps = [scene.start_time + duration / 2]
     else:
         # Distribute evenly across scene
-        timestamps = [scene.start_time + i * duration / (n - 1) for i in range(n)]
+        timestamps = [scene.start_time + (i + 0.5) * duration / n for i in range(n)]
 
     # Extract frames to scene keyframes directory
     keyframes_dir = get_scene_dir(cache_dir, scene.scene_id) / "keyframes"
@@ -229,65 +228,45 @@ def _select_keyframes_for_scene(
     state_file = cache_dir / "state.json"
     if not state_file.exists():
         logger.warning(f"No state.json found for {video_id}")
-        return []
+        return existing
 
     state = json.loads(state_file.read_text())
-    video_path = None
-
-    # Try cached file first (for local videos)
     cached_file = state.get("cached_file")
-    if cached_file:
-        video_path = cache_dir / cached_file
-        if not video_path.exists():
-            video_path = None
+    video_path = cache_dir / cached_file if cached_file else None
+    offset = 0.0
+    frames = []
+    with TemporaryDirectory(dir=keyframes_dir) as temp:
+        work = Path(temp)
+        if video_path is None or not video_path.is_file():
+            if state.get("source_type") == "local" or not state.get("url"):
+                return existing
 
-    # For URL videos, we need to download a segment
-    if not video_path and state.get("url"):
-        from claudetube.operations.download import download_video_segment
+            from claudetube.operations.download import download_video_segment
 
-        # Download segment covering the scene
-        seg_path = cache_dir / f"scene_{scene.scene_id:03d}_segment.mp4"
-        if not seg_path.exists():
-            download_video_segment(
+            offset = max(0.0, timestamps[0] - 1)
+            video_path = download_video_segment(
                 url=state["url"],
-                output_path=seg_path,
-                start_time=max(0, scene.start_time - 1),
-                end_time=scene.end_time + 1,
-                quality_sort="res:720",  # Medium quality for keyframes
+                output_path=work / "segment.mp4",
+                start_time=offset,
+                end_time=timestamps[-1] + 1,
+                quality_sort="res:720",
                 concurrent_fragments=2,
             )
-        if seg_path.exists():
-            video_path = seg_path
+            if not video_path:
+                logger.warning(f"No video source available for scene {scene.scene_id}")
+                return existing
 
-    if not video_path or not video_path.exists():
-        logger.warning(f"No video source available for scene {scene.scene_id}")
-        return []
-
-    # Extract frames
-    frames = []
-    for ts in timestamps:
-        # Adjust timestamp for segment videos
-        if state.get("url") and not state.get("cached_file"):
-            seek_ts = ts - max(0, scene.start_time - 1)
-        else:
-            seek_ts = ts
-
-        output_path = keyframes_dir / f"kf_{int(ts // 60):02d}_{int(ts % 60):02d}.jpg"
-        frame = ffmpeg.extract_frame(
-            video_path=video_path,
-            output_path=output_path,
-            timestamp=seek_ts,
-            width=854,  # Medium quality for visual analysis
-            jpeg_quality=4,
-        )
-        if frame:
-            frames.append(frame)
-
-    # Clean up segment file if we created one
-    if state.get("url") and not state.get("cached_file"):
-        seg_path = cache_dir / f"scene_{scene.scene_id:03d}_segment.mp4"
-        if seg_path.exists():
-            seg_path.unlink()
+        for ts in timestamps:
+            filename = f"kf_{int(ts // 60):02d}_{int(ts % 60):02d}.jpg"
+            frame = ffmpeg.extract_frame(
+                video_path=video_path,
+                output_path=work / filename,
+                timestamp=ts - offset,
+                width=854,
+                jpeg_quality=4,
+            )
+            if frame:
+                frames.append(frame.replace(keyframes_dir / filename))
 
     # Dual-write: sync keyframes to SQLite (fire-and-forget)
     try:
@@ -333,7 +312,7 @@ def _select_keyframes_for_scene(
         # Fire-and-forget: don't disrupt keyframe extraction
         pass
 
-    return frames
+    return frames or existing
 
 
 def _should_skip_scene(scene: SceneBoundary) -> bool:

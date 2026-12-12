@@ -75,7 +75,7 @@ class TestFetchMetadata:
         result = download.fetch_metadata("https://youtube.com/watch?v=abc123")
 
         mock_tool.get_metadata.assert_called_once_with(
-            "https://youtube.com/watch?v=abc123", timeout=30
+            "https://youtube.com/watch?v=abc123", timeout=90
         )
         assert result == {"title": "Test", "id": "abc123"}
 

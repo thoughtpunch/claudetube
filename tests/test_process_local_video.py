@@ -600,3 +600,56 @@ class TestProcessLocalVideoIntegration:
         # Thumbnail might or might not be generated depending on FFmpegTool success
         # Just verify we don't crash
         assert result.success is True
+
+
+def test_silent_copy_retains_media_and_aligns_later_sidecar(tmp_path, monkeypatch):
+    from claudetube.cache.scenes import (
+        SceneBoundary,
+        ScenesData,
+        load_scenes_data,
+        save_scenes_data,
+    )
+
+    monkeypatch.setenv("CLAUDETUBE_ROOT", str(tmp_path / "root"))
+    from shutil import which
+
+    if not which("ffmpeg"):
+        pytest.skip("requires ffmpeg")
+    source = tmp_path / "silent.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=blue:s=32x32:d=4",
+            "-c:v",
+            "mpeg4",
+            str(source),
+        ],
+        check=True,
+    )
+    cache = tmp_path / "cache"
+    first = process_local_video(str(source), output_base=cache, copy=True)
+    assert first.success and first.metadata["cache_mode"] == "copy"
+    save_scenes_data(
+        first.output_dir,
+        ScenesData(
+            first.video_id,
+            "visual",
+            [
+                SceneBoundary(scene_id=0, start_time=0, end_time=2),
+                SceneBoundary(scene_id=1, start_time=2, end_time=4),
+            ],
+        ),
+    )
+    source.with_suffix(".srt").write_text(
+        "1\n00:00:02,500 --> 00:00:03,500\nA blue screen.\n"
+    )
+    next_result = process_local_video(str(source), output_base=cache)
+    assert next_result.success and next_result.metadata["cache_mode"] == "copy"
+    assert not (first.output_dir / next_result.metadata["cached_file"]).is_symlink()
+    scenes = load_scenes_data(first.output_dir)
+    assert [s.transcript_text for s in scenes.scenes] == ["", "A blue screen."]

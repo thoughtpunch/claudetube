@@ -1,7 +1,7 @@
 """
-claudetube - Let Claude watch online videos.
+Video transcripts and timestamped visual evidence for AI assistants.
 
-Process videos from 1,500+ sites for Claude Code:
+Process videos from 1,500+ sites for a Python application or MCP client:
 1. Download video (lowest quality for speed)
 2. Transcribe audio with faster-whisper (or use existing subtitles)
 3. Extract frames on-demand when visual context is needed

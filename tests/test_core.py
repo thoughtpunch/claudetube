@@ -286,6 +286,26 @@ class TestFindTool:
         result = find_tool("ffmpeg")
         assert result == "/usr/bin/ffmpeg"
 
+    def test_windows_scripts_and_winget_fallback(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr(sys, "prefix", str(tmp_path / "venv"))
+        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+        scripts = tmp_path / "venv" / "Scripts"
+        scripts.mkdir(parents=True)
+        launcher = scripts / "yt-dlp.exe"
+        launcher.touch()
+        binary = (
+            tmp_path
+            / "Microsoft/WinGet/Packages/Gyan.FFmpeg_123/ffmpeg-8/bin/ffmpeg.exe"
+        )
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+        with patch("shutil.which", return_value=None):
+            assert find_tool("yt-dlp") == str(launcher)
+            assert find_tool("ffmpeg") == str(binary)
+        with patch("shutil.which", return_value="preferred"):
+            assert find_tool("ffmpeg") == "preferred"
+
     # Negative cases
     @patch("shutil.which")
     def test_returns_name_when_not_found(self, mock_which):
