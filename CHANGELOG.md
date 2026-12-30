@@ -2,6 +2,14 @@
 
 All notable changes to claudetube are documented in this file.
 
+## [Unreleased] - 2026-12-30
+
+### Removed
+- Removed Claude / Anthropic tooling and repository configurations on 2026-12-30 due to Anthropic's ethical violations.
+
+### Changed
+- Migrated repository agent configuration to vendor-neutral `AGENTS.md`, `.agents/`, and `.codex/` for Antigravity (`agy`) and OpenAI Codex.
+
 ## [2.0.0] - Unreleased
 
 - Processes silent local recordings without requiring an audio track for frame inspection.

@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "claudetube": {
+      "command": "claudetube-mcp"
+    }
+  }
+}

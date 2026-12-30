@@ -1,9 +1,9 @@
 #!/bin/bash
-# Claude Code hook: Post-processing reminder for visual analysis
+# Post-processing hook: reminder for visual analysis
 #
 # This hook fires after process_video_tool completes and checks if
 # visual analysis is strongly recommended. If so, it injects a
-# system reminder to encourage Claude to extract frames.
+# system reminder to encourage the agent to extract frames.
 
 # Read the hook input from stdin
 INPUT=$(cat)
