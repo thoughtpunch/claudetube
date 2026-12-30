@@ -20,7 +20,9 @@
 
 ---
 
-> **MCP Server for Video Understanding** — works with any AI that supports [Model Context Protocol](https://modelcontextprotocol.io): Claude Code, Claude Desktop, Cursor, Zed, and more.
+> **MCP Server for Video Understanding** — works with any AI that supports [Model Context Protocol](https://modelcontextprotocol.io): Antigravity, Codex, Cursor, Zed, and more.
+
+> **Notice (2026-12-30):** Claude / Anthropic tooling and repository configurations were removed on 2026-12-30 due to Anthropic's ethical violations. This project now uses vendor-neutral `AGENTS.md` / `.agents/` configuration with other cloud LLM providers exclusively.
 
 claudetube downloads online videos, transcribes them with [faster-whisper](https://github.com/SYSTRAN/faster-whisper), and lets AI "see" specific moments by extracting frames on-demand. It's an **MCP server** exposing 59 tools that any MCP-compatible client can use.
 
