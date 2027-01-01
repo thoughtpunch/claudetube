@@ -24,13 +24,13 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-    "yt-dlp>=2026.12.6",
+    "yt-dlp>=2026.12.12",
     "faster-whisper>=1.2.1",
     "pysubs2>=1.9.1",
-    "pyyaml>=6.0.4",
-    "scikit-learn>=1.9.1",
+    "pyyaml>=6.0.5",
+    "scikit-learn>=1.10.0",
     "scenedetect>=0.7.4",
-    "numpy>=2.5.5",
+    "numpy>=2.6.0",
     "pydantic>=2.14.4",
     "Pillow>=13.0.0",
     "sqlite-vec>=0.1.9",
@@ -39,7 +39,7 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = [
-    "mcp>=2.3.0",
+    "mcp>=2.4.1",
 ]
 windows = []  # The system trust store is installed automatically on Windows.
 ocr = [
@@ -52,29 +52,29 @@ embeddings = [
 ]
 embeddings-local = [
     "sentence-transformers>=6.3.0",
-    "open-clip-torch>=4.2.2",
-    "torch>=2.15.0",
+    "open-clip-torch>=4.3.0",
+    "torch>=2.16.0",
 ]
 openai = [
-    "openai>=3.66.0",
+    "openai>=3.76.1",
 ]
 anthropic = [
-    "anthropic>=2.18.0",
+    "anthropic>=2.25.0",
 ]
 google = [
-    "google-genai>=3.8.0",
+    "google-genai>=3.12.0",
 ]
 deepgram = [
-    "deepgram-sdk>=7.22.0",
+    "deepgram-sdk>=7.24.0",
 ]
 assemblyai = [
-    "assemblyai>=1.10.15",
+    "assemblyai>=1.12.1",
 ]
 ollama = [
     "ollama>=0.6.5",
 ]
 litellm = [
-    "litellm>=1.113.0",
+    "litellm>=1.115.1",
 ]
 youtube-pot = [
     "bgutil-ytdlp-pot-provider>=2.0.2",
@@ -86,8 +86,8 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
-    "ruff>=0.17.6",
-    "mypy>=2.4.1",
+    "ruff>=0.17.8",
+    "mypy>=2.5.0",
     "build>=1.6.1",
     "setuptools>=84.2.1",
     "wheel>=0.48.0",
